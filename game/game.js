@@ -237,6 +237,7 @@ window.addEventListener("keydown", (e) => {
   if (e.key === " " && !e.repeat) jabPressed = true;
   if ((e.key === "b" || e.key === "B") && !e.repeat) bombPressed = true;
   if (e.key === "Enter" && canAdvance()) advance();
+  if ((e.key === "s" || e.key === "S") && state.over === "lose" && canAdvance()) skipLevel();
   if ((e.key === "f" || e.key === "F") && !e.repeat) toggleFullscreen();
   keys.add(e.key);
 });
@@ -249,6 +250,18 @@ function advance() {
   if (state.over === "win") startLevel(state.level % LEVELS.length + 1);
   else startLevel(state.level);
 }
+// After losing you can skip the level instead of trying again. Skipping a boss gives no extra heart; skipping the
+// last level starts a new game.
+function skipLevel() {
+  if (state.level >= LEVELS.length) { state.maxHealth = PLAYER.health; startLevel(1); }
+  else startLevel(state.level + 1);
+}
+// The buttons on the "Oh no!" screen.
+const LOSE_BUTTONS = {
+  retry: { x: W / 2 - 195, y: H / 2 + 200, w: 350, h: 110, label: "Try again" },
+  skip: { x: W / 2 + 195, y: H / 2 + 200, w: 350, h: 110, label: "Skip level" },
+};
+const onButton = (b, x, y) => Math.abs(x - b.x) < b.w / 2 && Math.abs(y - b.y) < b.h / 2;
 // Wait for the message (after any heart animation) before going on.
 const canAdvance = () => state.over && state.overTime > state.msgDelay + 0.6;
 
@@ -277,7 +290,14 @@ function toArena(e) {
 canvas.addEventListener("pointerdown", (e) => {
   e.preventDefault();
   if (e.pointerType === "touch") touchUI = true;
-  if (state.over) { if (canAdvance()) advance(); return; }
+  if (state.over) {
+    if (!canAdvance()) return;
+    if (state.over === "win") { advance(); return; }
+    const [x, y] = toArena(e); // losing: only the buttons do anything, so a stray tap doesn't
+    if (onButton(LOSE_BUTTONS.retry, x, y)) advance();
+    else if (onButton(LOSE_BUTTONS.skip, x, y)) skipLevel();
+    return;
+  }
   const [x, y] = toArena(e);
   if (controls === "joypad") {
     if (inside(x, y, SWORD_BUTTON, SWORD_BUTTON.r * 1.25)) { jabPressed = true; pressed.sword = 0.15; return; }
@@ -1202,6 +1222,35 @@ function drawCrownShape() {
   ctx.restore();
 }
 
+function drawLoseButtons() {
+  const alpha = Math.min(1, (state.overTime - state.msgDelay) * 2);
+  if (alpha <= 0) return;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.font = 'bold 44px "Arial Rounded MT Bold", "Helvetica Neue", sans-serif';
+  for (const [kind, b] of Object.entries(LOSE_BUTTONS)) {
+    roundRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 30);
+    ctx.fillStyle = kind === "retry" ? "#ffd36e" : "rgba(255,255,255,0.85)"; ctx.fill();
+    ctx.strokeStyle = INK; ctx.lineWidth = 6; ctx.stroke();
+    ctx.fillStyle = INK;
+    ctx.fillText(b.label, b.x + (kind === "retry" ? 26 : -22), b.y + 2);
+    // a little icon: a round arrow for try again, two arrowheads for skip
+    ctx.save();
+    ctx.lineWidth = 7; ctx.lineCap = "round"; ctx.lineJoin = "round";
+    if (kind === "retry") {
+      ctx.translate(b.x - b.w / 2 + 52, b.y);
+      ctx.beginPath(); ctx.arc(0, 0, 20, -0.4, Math.PI * 1.45); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(24, -20); ctx.lineTo(19, -6); ctx.lineTo(6, -12); ctx.stroke();
+    } else {
+      ctx.translate(b.x + b.w / 2 - 54, b.y);
+      for (const ox of [-12, 8]) { ctx.beginPath(); ctx.moveTo(ox - 8, -18); ctx.lineTo(ox + 8, 0); ctx.lineTo(ox - 8, 18); ctx.stroke(); }
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 function drawMessage(title, sub, dy = 0) {
   const alpha = Math.min(1, (state.overTime - state.msgDelay) * 2);
   if (alpha <= 0) return; // (a negative globalAlpha would be ignored, not hide it)
@@ -1256,7 +1305,10 @@ function draw() {
     else if (worldOf(next) !== worldOf(state.level)) drawMessage(`World ${worldOf(state.level)} complete!`, `+1 heart! ${go} for world ${worldOf(next)}`);
     else drawMessage("Level complete!", isBossLevel(next) ? `${go} to fight the boss!` : `${go} for level ${levelName(next)}`);
   }
-  if (state.over === "lose") drawMessage("Oh no!", `${go} to try again`);
+  if (state.over === "lose") {
+    drawMessage("Oh no!", touchUI ? "Try again, or skip this level" : "Enter to try again, S to skip");
+    drawLoseButtons();
+  }
   drawReward(); // on top of everything
 }
 
@@ -1286,4 +1338,4 @@ loadArt().catch((err) => {
 requestAnimationFrame(frame);
 
 // Hook for automated tests (tests/game_test.html drives the game step by step).
-window.pufferfish = { pause: () => { paused = true; }, heartsAt, REWARD, REWARD_DONE, STALACTITE, DARTER, SEER, SPIKE, setControls: (m) => { controls = m; }, showTouch: () => { touchUI = true; }, COLOURS, state, update, draw, keys, art, startLevel, LEVELS, HEARTS, FOLLOW_TURN, PUFF, MOTHER, DIRS, press: () => { jabPressed = true; }, W, H };
+window.pufferfish = { LOSE_BUTTONS, pause: () => { paused = true; }, heartsAt, REWARD, REWARD_DONE, STALACTITE, DARTER, SEER, SPIKE, setControls: (m) => { controls = m; }, showTouch: () => { touchUI = true; }, COLOURS, state, update, draw, keys, art, startLevel, LEVELS, HEARTS, FOLLOW_TURN, PUFF, MOTHER, DIRS, press: () => { jabPressed = true; }, W, H };

@@ -408,6 +408,24 @@ function run() {
   enter();
   ok(g.state.level === 1 && g.state.player.health === 3, `a new game starts with 3 hearts again (${g.state.player.health})`);
 
+  // 17. after losing: try again or skip the level (S, or the buttons)
+  const lose = (l) => { g.startLevel(l); g.state.player.dead = true; g.state.player.health = 0; step(1); };
+  const tap = (b) => { down(b.x, b.y, 21); up(b.x, b.y, 21); };
+  g.state.maxHealth = 4;
+  lose(6); window.dispatchEvent(new KeyboardEvent("keydown", { key: "s" })); window.dispatchEvent(new KeyboardEvent("keyup", { key: "s" }));
+  ok(g.state.level === 7 && g.state.player.health === 4, `S skips to the next level (level ${g.state.level}, ${g.state.player.health} hearts)`);
+  lose(6); tap(g.LOSE_BUTTONS.skip);
+  ok(g.state.level === 7, `the Skip button skips (level ${g.state.level})`);
+  lose(6); tap(g.LOSE_BUTTONS.retry);
+  ok(g.state.level === 6 && !g.state.over, `the Try again button replays the level (level ${g.state.level})`);
+  lose(6); down(800, 200, 22); up(800, 200, 22);
+  ok(g.state.over === "lose", `a tap away from the buttons does nothing`);
+  lose(8); tap(g.LOSE_BUTTONS.skip);
+  ok(g.state.level === 9 && g.state.maxHealth === 4, `skipping a boss gives no extra heart (${g.state.maxHealth})`);
+  lose(12); tap(g.LOSE_BUTTONS.skip);
+  ok(g.state.level === 1 && g.state.player.health === 3, `skipping the last boss starts a new game (${g.state.player.health} hearts)`);
+  g.state.maxHealth = 3;
+
   // leave a frame with the heart animation on screen for a visual check
   g.state.maxHealth = location.hash.includes("crown") ? 5 : 4;
   g.startLevel(location.hash.includes("crown") ? 12 : 8);
@@ -416,7 +434,9 @@ function run() {
   step(0.9);
   g.draw();
   // (open the page with #reward to keep that frame; otherwise a boss level in play)
-  if (location.hash.startsWith("#reward")) {
+  if (location.hash === "#lose") {
+    lose(6); g.draw();
+  } else if (location.hash.startsWith("#reward")) {
     const extra = parseFloat(location.hash.split("=")[1]) || 0;
     if (extra) { step(extra); g.draw(); }
   } else {

@@ -12,7 +12,8 @@ Three worlds (open water, the sea bed, sea caves), each with three levels and a 
 | Move (8 directions) | Arrow keys | Joypad, bottom left |
 | Jab the sword | Space | Sword button, bottom right |
 | Bomb (boss level only) | B | Bomb button, left of the sword button |
-| Next level / try again | Enter | Tap |
+| Next level | Enter | Tap |
+| After losing: try again / skip the level | Enter / S | Try again / Skip level buttons |
 | Full screen | F | Share > Add to Home Screen, then open from the icon |
 
 The old touch controls (hold where you want to go, tap to jab towards a spot) are still there: add `?controls=tap`

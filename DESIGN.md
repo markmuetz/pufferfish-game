@@ -113,6 +113,8 @@ movement, or should there be up/down poses?
   die in one hit.
 - Bombs (3, boss levels only; B key or the bomb button on touch screens) fly in the facing direction and explode
   on touching an enemy, at a wall or after 750 px: 3 damage to everything within the blast.
+- Losing: "Oh no!" with two buttons, Try again (Enter) and Skip level (S). Only the buttons respond, so a stray tap
+  doesn't skip. Skipping a boss gives no extra heart; skipping the last level starts a new game.
 - Extra hearts: beating a boss gives +1 heart for the rest of the game (3 in world 1, 4 in world 2, 5 in world 3;
   a new game starts with 3). A big heart springs up in the middle with white lines radiating from it (like the
   sword's motion lines), then swoops up into the heart bar, landing with a bounce and a burst; all hearts fill up,

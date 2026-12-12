@@ -21,6 +21,7 @@ function overlaps() {
 function run() {
   if (!g.art.fish) return setTimeout(run, 50);
   g.pause(); // only the test moves the game on
+  const savedBest = localStorage.getItem("pufferfish-best"); // put back at the end, so testing can't change your best
   g.HEARTS.dropChance = 0; // no random heart drops, except in the hearts test
   // 0. levels: enemy counts and how many follow you (world 2 has more followers)
   const want = [[2, 0], [3, 1], [4, 2], [1, 0], [3, 1], [4, 2], [5, 3], [1, 0], [3, 1], [4, 1], [5, 2], [1, 0]];
@@ -477,6 +478,7 @@ function run() {
     g.state.player.x = 700; g.state.player.y = 700; g.press(); g.update(1 / 60);
     g.draw();
   }
+  if (savedBest === null) localStorage.removeItem("pufferfish-best"); else localStorage.setItem("pufferfish-best", savedBest);
   document.getElementById("out").textContent = out.join("\n");
   document.title = out.some((l) => l.startsWith("FAIL")) ? "FAILED" : "PASSED";
 }

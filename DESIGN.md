@@ -98,7 +98,7 @@ movement, or should there be up/down poses?
   shatters on the floor and grows back over 5 s.
 - Darter (world 3, pale like a real cave fish): swims about for 2 s, stops and turns to face you for 0.3 s, darts
   at 700 px/s for 0.4 s, then fires a spike straight at you.
-- Boss 3, the cave boss (level 3-4, dark slate): 13 health; follows slowly; fires one spike at where you will be if
+- Boss 3, the cave boss (level 3-4, dark slate): 20 health; follows slowly; fires one spike at where you will be if
   you keep swimming the same way, then 1 s later 8 spikes one after another (0.2 s apart), starting at the top
   and going clockwise; rests 1.6 s and repeats.
 - Followers turn one 45-degree step at a time, 0.1 s per step, the shorter way round (e.g. left, left-down, down,
@@ -106,9 +106,9 @@ movement, or should there be up/down poses?
 - Puffer-upper: wanders; every 4 s stops, puffs up to ~1.45x and fires 8 spikes all round, then shrinks back.
 - Sneaky shooter: keeps its distance (backs off inside 450 px, closes in beyond 750 px, otherwise
   circles round) and fires spikes aimed straight at you every 3 s.
-- Boss 1 (level 1-4): same angry fish, ~2x size; 11 health (bar at the bottom); follows you slowly;
+- Boss 1 (level 1-4): same angry fish, ~2x size; 20 health (bar at the bottom); follows you slowly;
   fires a fan of 3 spikes every 2 s; pushed back much less than a fish.
-- Boss 2, the mother pufferfish (level 2-4): bigger still; 12 health; follows slowly; every 3.5 s puffs up
+- Boss 2, the mother pufferfish (level 2-4): bigger still; 20 health; follows slowly; every 3.5 s puffs up
   and fires 12 spikes all round; every 6 s lets out 2 small fish (at most 4 alive), which follow you, shoot, and
   die in one hit.
 - Bombs (3, boss levels only; B key or the bomb button on touch screens) fly in the facing direction and explode
@@ -121,7 +121,11 @@ movement, or should there be up/down poses?
   then the "World complete" message appears. Starting with `#level=N` gives the hearts you'd have by then.
 - The last boss gives a crown instead of a heart: it springs up the same way, then flies onto the fish's head and
   stays there; "You won!" is shown higher up so the crowned fish can be seen.
-- Bosses get harder: 11, 12 and 13 health.
+- Every boss has 20 health (the boss bar's segments narrow to fit).
+- Points: wanderer 5, the mother's small fish 5, follower 10, puffer-upper 15, sneaky shooter 20, darter 25, any boss
+  50. The score is shown top right (a star and the number); "+10" etc. floats up from a killed fish. Trying again
+  or skipping goes back to the score at the start of the level, so dying can't farm points; a new game starts at 0.
+  The best score is kept on the device (localStorage) and shown on the "You won!" screen.
 - `tests/game_test.html#reward=<s>` leaves the heart animation on screen at that time (`#reward=<s>,crown` for the
   crown), for checking how it looks.
 - Hearts: a killed fish (not a boss) drops a heart 1 time in 4. It bobs in place for 8 s (blinking for the last 2)

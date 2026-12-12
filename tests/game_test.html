@@ -98,10 +98,10 @@ function run() {
   window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter" }));
   ok(g.state.level === 2 && !g.state.over && g.state.enemies.length === 3, `Enter after a win starts level 2`);
 
-  // 5. boss level: one big boss with 11 health, 3 bombs; sword does 1, bombs do 3; fires 3 spikes at once
+  // 5. boss level: one big boss with 20 health, 3 bombs; sword does 1, bombs do 3; fires 3 spikes at once
   g.startLevel(4);
   const boss = g.state.enemies[0];
-  ok(g.state.enemies.length === 1 && boss.style === "boss" && boss.health === 11 && g.state.bombs === 3,
+  ok(g.state.enemies.length === 1 && boss.style === "boss" && boss.health === 20 && g.state.bombs === 3,
      `level 4 is the boss: 1 enemy, health ${boss.health}, ${g.state.bombs} bombs`);
   ok(boss.radius > 2 * g.state.player.radius * 0.9, `boss is much bigger than a fish (radius ${boss.radius})`);
   boss.shootIn = 999;
@@ -110,7 +110,7 @@ function run() {
   boss.x = 500 + pb.radius + boss.radius + 40; boss.y = 600; boss.vx = boss.vy = 0;
   const bx0 = boss.x;
   g.press(); g.update(1 / 60); g.update(1 / 60);
-  ok(boss.health === 10, `sword takes 1 off the boss (health ${boss.health})`);
+  ok(boss.health === 19, `sword takes 1 off the boss (health ${boss.health})`);
   step(0.1);
   ok(boss.x - bx0 < 30, `boss is pushed back less than a fish (${(boss.x - bx0).toFixed(0)} px)`);
   step(0.5);
@@ -118,7 +118,7 @@ function run() {
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "b" }));
   window.dispatchEvent(new KeyboardEvent("keyup", { key: "b" }));
   step(1.5);
-  ok(g.state.bombs === 2 && boss.health === 7, `a bomb (B) hits the boss for 3 (bombs ${g.state.bombs}, health ${boss.health})`);
+  ok(g.state.bombs === 2 && boss.health === 16, `a bomb (B) hits the boss for 3 (bombs ${g.state.bombs}, health ${boss.health})`);
   g.state.spikes = []; boss.shootIn = 0.001; g.update(1 / 60);
   ok(g.state.spikes.length === 3, `boss fires 3 spikes at once (${g.state.spikes.length})`);
   ok(g.LEVELS.slice(0, 3).every((l, i) => { g.startLevel(i + 1); return g.state.bombs === 0; }), `no bombs on levels 1-3`);
@@ -246,7 +246,7 @@ function run() {
   // 10. the mother pufferfish: 12 health, lets out small fish (at most 4), puffs up with 12 spikes
   g.startLevel(8);
   const mo = g.state.enemies[0];
-  ok(mo.style === "mother" && mo.health === 12 && g.state.bombs === 3, `level 2-4 is the mother: health ${mo.health}, ${g.state.bombs} bombs`);
+  ok(mo.style === "mother" && mo.health === 20 && g.state.bombs === 3, `level 2-4 is the mother: health ${mo.health}, ${g.state.bombs} bombs`);
   g.state.player.hurt = 9999; mo.puffIn = 999;
   step(20);
   const babies = g.state.enemies.filter((o) => o.style === "baby" && !o.dead).length;
@@ -337,7 +337,7 @@ function run() {
   g.startLevel(12);
   g.state.stalactites = [];
   const se = g.state.enemies[0];
-  ok(se.style === "seer" && se.health === 13 && g.state.bombs === 3, `level 3-4 is the cave boss: health ${se.health}, ${g.state.bombs} bombs`);
+  ok(se.style === "seer" && se.health === 20 && g.state.bombs === 3, `level 3-4 is the cave boss: health ${se.health}, ${g.state.bombs} bombs`);
   const pc = g.state.player; pc.x = 250; pc.y = 950; pc.hurt = 999;
   se.x = 1150; se.y = 380; se.cycle = -0.05; g.state.spikes = [];
   g.keys.add("ArrowRight");
@@ -380,10 +380,10 @@ function run() {
   const gaps3 = ring.slice(1).map(([t], i) => t - ring[i][0]);
   ok(Math.abs(ring[0][0] - 0.5) < 0.03 && gaps3.every((d) => d > 0.17 && d < 0.23), `1 s after the first spike, a little apart (${gaps3.map((d) => d.toFixed(2)).join(", ")})`);
 
-  // 16. an extra heart after each boss; bosses have 11, 12, 13 health
+  // 16. an extra heart after each boss; every boss has 20 health
   const enter = () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" })); window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter" })); };
   const bossHealth = [4, 8, 12].map((l) => { g.startLevel(l); return g.state.enemies[0].health; });
-  ok(bossHealth.join() === "11,12,13", `bosses get harder: ${bossHealth.join(", ")} health`);
+  ok(bossHealth.join() === "20,20,20", `every boss has 20 health (${bossHealth.join(", ")})`);
   ok([1, 4, 5, 8, 9, 12].map(g.heartsAt).join() === "3,3,4,4,5,5", `hearts at the start of 1-1, 1-4, 2-1, 2-4, 3-1, 3-4: ${[1, 4, 5, 8, 9, 12].map(g.heartsAt).join(", ")}`);
   g.state.maxHealth = 3;
   g.startLevel(4);
@@ -426,8 +426,35 @@ function run() {
   ok(g.state.level === 1 && g.state.player.health === 3, `skipping the last boss starts a new game (${g.state.player.health} hearts)`);
   g.state.maxHealth = 3;
 
+  // 18. points: 5 for the easiest fish, 5 more for each harder kind, 50 for a boss
+  const pts = Object.entries({ wander: 5, baby: 5, chase: 10, puff: 15, sniper: 20, darter: 25, boss: 50, mother: 50, seer: 50 })
+    .filter(([k, v]) => g.POINTS[k] !== v).map(([k]) => k);
+  ok(pts.length === 0, `points per kind of fish ${pts.length ? "wrong for " + pts.join(", ") : "as planned"}`);
+  g.state.scoreAtStart = 0;
+  g.startLevel(5); // wanderer, follower, puffer-upper
+  g.state.enemies.forEach((o) => { o.shootIn = 999; o.puffIn = 999; });
+  const kills = (pick) => { const f = g.state.enemies.find(pick); f.health = 1; const pp = g.state.player; pp.x = f.x - pp.radius - f.radius + 10; pp.y = f.y; pp.dir = [1, 0]; pp.sword.t = -1; pp.sword.cooldown = 0; g.press(); g.update(1 / 60); g.update(1 / 60); return f.dead; };
+  kills((o) => o.style === "wander"); kills((o) => o.style === "chase");
+  ok(g.state.score === 15, `killing a wanderer and a follower scores 5 + 10 (${g.state.score})`);
+  ok(g.state.popups.length === 2 && g.state.popups[1].text === "+10", `and "+5", "+10" float up (${g.state.popups.map((x) => x.text).join(", ")})`);
+  g.state.player.dead = true; g.state.player.health = 0; step(1); enter();
+  ok(g.state.level === 5 && g.state.score === 0, `trying again goes back to the score at the start of the level (${g.state.score})`);
+  kills((o) => o.style === "puff");
+  g.state.enemies.forEach((o) => { o.dead = true; }); step(1); enter();
+  ok(g.state.level === 6 && g.state.score === 15, `winning keeps the points into the next level (${g.state.score})`);
+  ok(g.state.best >= 15 && Number(localStorage.getItem("pufferfish-best")) >= 15, `the best score is saved (${g.state.best})`);
+  g.state.maxHealth = 5; g.state.scoreAtStart = 300;
+  g.startLevel(12);
+  const bs = g.state.enemies[0]; bs.health = 1;
+  kills((o) => o === bs);
+  ok(g.state.score === 350, `a boss is worth 50 (${g.state.score})`);
+  step(g.REWARD_DONE + 0.7); enter();
+  ok(g.state.level === 1 && g.state.score === 0, `a new game starts with no points (${g.state.score})`);
+  g.state.maxHealth = 3;
+
   // leave a frame with the heart animation on screen for a visual check
   g.state.maxHealth = location.hash.includes("crown") ? 5 : 4;
+  g.state.scoreAtStart = 425; // something to show in the score box
   g.startLevel(location.hash.includes("crown") ? 12 : 8);
   g.showTouch();
   g.state.enemies.forEach((o) => { o.dead = true; o.y = -9999; });
@@ -441,9 +468,12 @@ function run() {
     if (extra) { step(extra); g.draw(); }
   } else {
     // leave a boss-level frame on screen for a visual check
+    g.state.scoreAtStart = 425;
     g.startLevel(8);
     g.state.player.hurt = 9999;
     step(7.2);
+    const bb = g.state.enemies.find((o) => o.style === "baby" && !o.dead);
+    if (bb) { bb.health = 1; const pp = g.state.player; pp.x = bb.x - pp.radius - bb.radius + 10; pp.y = bb.y; pp.dir = [1, 0]; pp.sword.t = -1; pp.sword.cooldown = 0; g.press(); step(0.2); }
     g.state.player.x = 700; g.state.player.y = 700; g.press(); g.update(1 / 60);
     g.draw();
   }

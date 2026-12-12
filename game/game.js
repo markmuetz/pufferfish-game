@@ -17,7 +17,7 @@ const SWORD = { rest: 34, jab: 95, out: 0.07, hold: 0.06, back: 0.12, cooldown: 
 const KNOCKBACK = 520;       // speed given to a fish hit by the sword (px/s), decays quickly
 const FLOAT_SPEED = 110;     // dead fish rise at this speed (px/s)
 const HURT_TIME = 1.0;       // player can't be hurt again for this long after a hit (s)
-const BOSS = { size: 360, radius: 118, health: 11, speed: 85, spikeEvery: 2.0, spread: 0.35, knockback: 0.3 };
+const BOSS = { size: 360, radius: 118, health: 20, speed: 85, spikeEvery: 2.0, spread: 0.35, knockback: 0.3 };
 const BOMB = { count: 3, speed: 560, range: 750, blast: 170, damage: 3 };
 const TOUCH = { tapTime: 0.25, tapMove: 25, holdTime: 0.15 }; // a tap is short and still; a hold steers
 const FOLLOW_TURN = 0.1;     // followers turn one step (45 degrees) at a time, this many seconds per step
@@ -26,7 +26,7 @@ const PUFF = { every: 4.0, grow: 0.25, hold: 0.35, shrink: 0.25, scale: 1.45, sp
 // Sneaky shooters: keep their distance and aim their spikes at you.
 const SNIPER = { speed: 120, near: 450, far: 750, every: 3.0 };
 // World 2 boss: the mother pufferfish puffs up (12 spikes) and lets out small fish.
-const MOTHER = { size: 430, radius: 140, health: 12, speed: 70, puffEvery: 3.5, spikes: 12, spawnEvery: 6.0, maxBabies: 4 };
+const MOTHER = { size: 430, radius: 140, health: 20, speed: 70, puffEvery: 3.5, spikes: 12, spawnEvery: 6.0, maxBabies: 4 };
 const BABY = { size: 100, radius: 33, health: 1, speed: 140 };
 // World 3, sea caves: stalactites hang from the roof; now and then one shakes, then falls, hurting whatever it hits
 // (you or any fish, bosses too). It shatters on the floor and grows back.
@@ -36,13 +36,15 @@ const STALACTITE = { xs: [230, 440, 660, 880, 1100, 1320, 1490], top: 52, len: [
 const DARTER = { swim: 2.0, aim: 0.3, dart: 0.4, dartSpeed: 700, speed: 140 };
 // World 3 boss: fires a spike at where you'll be (from the way you're swimming), then 1 s later 8 spikes, one
 // after another, starting at the top and going clockwise. Then a rest, and again.
-const SEER = { size: 400, radius: 130, health: 13, speed: 75, ringAfter: 1.0, ringGap: 0.2, rest: 1.6 };
+const SEER = { size: 400, radius: 130, health: 20, speed: 75, ringAfter: 1.0, ringGap: 0.2, rest: 1.6 };
 // Beating a boss gives you an extra heart for the rest of the game: a big heart appears with lines round it,
 // then flies up to the hearts in the top bar. Times in seconds.
 const REWARD = { pop: 0.45, shine: 1.3, fly: 0.7, size: 3.2 };
 const REWARD_DONE = REWARD.shine + REWARD.fly + 0.25; // the "World complete" message waits for this
 // Hearts you have at the start of a level: 3, plus 1 for each boss before it.
 const heartsAt = (level) => PLAYER.health + LEVELS.slice(0, level - 1).filter((l) => l.enemies.some((e) => BOSS_STYLES.includes(e.style))).length;
+// Points for killing each kind of fish: 5 for the easiest, 5 more for each harder kind, 50 for a boss.
+const POINTS = { wander: 5, baby: 5, chase: 10, puff: 15, sniper: 20, darter: 25, boss: 50, mother: 50, seer: 50 };
 // Hearts dropped by killed fish (not bosses): picked up by swimming over them, up to the maximum.
 const HEARTS = { dropChance: 0.25, life: 8, blink: 2 };
 
@@ -246,14 +248,15 @@ window.addEventListener("blur", () => keys.clear());
 
 // After a win, the next level (back to level 1 after the last); after a loss, the same level again.
 function advance() {
-  if (state.over === "win" && state.level >= LEVELS.length) state.maxHealth = PLAYER.health; // a new game
+  if (state.over === "win") state.scoreAtStart = state.score; // keep the points you won
+  if (state.over === "win" && state.level >= LEVELS.length) { state.maxHealth = PLAYER.health; state.scoreAtStart = 0; } // a new game
   if (state.over === "win") startLevel(state.level % LEVELS.length + 1);
   else startLevel(state.level);
 }
 // After losing you can skip the level instead of trying again. Skipping a boss gives no extra heart; skipping the
 // last level starts a new game.
 function skipLevel() {
-  if (state.level >= LEVELS.length) { state.maxHealth = PLAYER.health; startLevel(1); }
+  if (state.level >= LEVELS.length) { state.maxHealth = PLAYER.health; state.scoreAtStart = 0; startLevel(1); }
   else startLevel(state.level + 1);
 }
 // The buttons on the "Oh no!" screen.
@@ -363,7 +366,8 @@ function toggleFullscreen() {
 
 // ---- game state ---------------------------------------------------------------------------
 const state = { level: 1, player: null, enemies: [], spikes: [], bombs: 0, flying: [], booms: [], pickups: [], stalactites: [], shards: [],
-                over: null, overTime: 0, maxHealth: PLAYER.health, reward: null, msgDelay: 0 };
+                over: null, overTime: 0, maxHealth: PLAYER.health, reward: null, msgDelay: 0,
+                score: 0, scoreAtStart: 0, popups: [], best: loadBest() };
 
 function makeFish(x, y, size, radius, health) {
   return {
@@ -375,8 +379,20 @@ function makeFish(x, y, size, radius, health) {
   };
 }
 
+// Your best score, kept on this device.
+function loadBest() {
+  try { return Number(localStorage.getItem("pufferfish-best")) || 0; } catch { return 0; }
+}
+function saveBest() {
+  if (state.score <= state.best) return;
+  state.best = state.score;
+  try { localStorage.setItem("pufferfish-best", String(state.best)); } catch { /* private browsing */ }
+}
+
 function startLevel(level = state.level) {
   state.level = level;
+  state.score = state.scoreAtStart; // trying again or skipping goes back to the score at the start of the level
+  state.popups = [];
   state.player = makeFish(W / 2, H / 2 + 150, PLAYER.size, PLAYER.radius, state.maxHealth);
   state.player.dir = [1, 0]; state.player.flip = true;
   state.player.sword = { t: -1, hit: new Set(), cooldown: 0 };
@@ -451,6 +467,10 @@ function turnAround(e) {
 
 function kill(e) {
   e.dead = true;
+  const pts = POINTS[e.style] ?? 5;
+  state.score += pts;
+  saveBest();
+  state.popups.push({ x: e.x, y: e.y - e.radius * 0.6, t: 0, text: `+${pts}`, big: BOSS_STYLES.includes(e.style) });
   e.puff = -1; e.size = e.baseSize; e.radius = e.baseRadius;
   if (!BOSS_STYLES.includes(e.style) && Math.random() < HEARTS.dropChance) state.pickups.push({ x: e.x, y: e.y, t: 0 });
 }
@@ -704,6 +724,8 @@ function update(dt) {
   state.pickups = state.pickups.filter((h) => !h.gone && h.t < HEARTS.life);
 
   updateStalactites(dt);
+  for (const pu of state.popups) pu.t += dt;
+  state.popups = state.popups.filter((pu) => pu.t < 1.2);
 
   // win / lose
   if (!state.over) {
@@ -1042,18 +1064,60 @@ function drawBoom(bm) {
   ctx.restore();
 }
 
+// The score, top right: a star and the number.
+function drawScore() {
+  ctx.save();
+  ctx.font = 'bold 44px "Arial Rounded MT Bold", "Helvetica Neue", sans-serif';
+  const text = String(state.score), tw = ctx.measureText(text).width, bw = tw + 120;
+  ctx.translate(W - 40 - bw, 40);
+  ctx.globalAlpha = 0.45; ctx.fillStyle = "#10262d";
+  roundRect(0, 0, bw, 86, 24); ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.save(); ctx.translate(50, 44); drawStar(26); ctx.restore();
+  ctx.fillStyle = "white"; ctx.textBaseline = "middle";
+  ctx.fillText(text, 92, 46);
+  ctx.restore();
+}
+
+function drawStar(r) {
+  ctx.beginPath();
+  for (let k = 0; k < 10; k++) {
+    const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? r * 0.45 : r;
+    ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+  }
+  ctx.closePath();
+  ctx.fillStyle = "#f5c84c"; ctx.fill();
+  ctx.strokeStyle = INK; ctx.lineWidth = 5; ctx.lineJoin = "round"; ctx.stroke();
+}
+
+// "+10" floating up from a killed fish.
+function drawPopup(pu) {
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, (1.2 - pu.t) * 2.5));
+  const sc = 1 + 0.35 * Math.max(0, 1 - pu.t * 6); // a little pop at the start
+  ctx.translate(pu.x, pu.y - pu.t * 90);
+  ctx.scale(sc, sc);
+  ctx.font = `bold ${pu.big ? 76 : 50}px "Arial Rounded MT Bold", "Helvetica Neue", sans-serif`;
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.lineJoin = "round"; ctx.lineWidth = 10; ctx.strokeStyle = INK;
+  ctx.strokeText(pu.text, 0, 0);
+  ctx.fillStyle = "#ffd36e"; ctx.fillText(pu.text, 0, 0);
+  ctx.restore();
+}
+
 function drawBossBar() {
   const boss = state.enemies.find((e) => BOSS_STYLES.includes(e.style));
   const health = boss ? Math.max(0, boss.health) : 0;
   ctx.save();
   ctx.translate(400, 1120);
   ctx.globalAlpha = 0.6; ctx.fillStyle = "#10262d";
-  roundRect(-20, -16, 840, 64, 22); ctx.fill();
+  roundRect(-20, -16, 805, 64, 22); ctx.fill(); // clear of the bomb button
   ctx.globalAlpha = 1; ctx.fillStyle = "white";
   ctx.font = 'bold 30px "Arial Rounded MT Bold", "Helvetica Neue", sans-serif';
   ctx.fillText("BOSS", 0, 28);
-  for (let i = 0; i < (boss ? boss.maxHealth : BOSS.health); i++) {
-    roundRect(110 + i * 57, -2, 50, 36, 9);
+  const n = boss ? boss.maxHealth : BOSS.health, step = 662 / n; // segments fit the bar, however many
+  for (let i = 0; i < n; i++) {
+    roundRect(110 + i * step, -2, step - 7, 36, Math.min(9, step / 4));
     ctx.fillStyle = i < health ? "#ff5d73" : "#3b4a52"; ctx.fill();
     ctx.strokeStyle = INK; ctx.lineWidth = 5; ctx.stroke();
   }
@@ -1298,7 +1362,9 @@ function draw() {
     ctx.save(); ctx.translate(b.x, b.y); ctx.scale(0.8, 0.8); drawBombShape(); ctx.restore();
   }
   for (const bm of state.booms) drawBoom(bm);
+  for (const pu of state.popups) drawPopup(pu);
   drawHud();
+  drawScore();
   if (isBossLevel(state.level)) drawBossBar();
   if (touchUI && controls === "joypad") {
     drawJoypad();
@@ -1309,7 +1375,7 @@ function draw() {
   const go = touchUI ? "Tap" : "Press Enter";
   if (state.over === "win") {
     const next = state.level + 1;
-    if (state.level >= LEVELS.length) drawMessage("You won!", ["You're the pufferfish champion!", `${go} to play again`], -360); // above, to show the crown
+    if (state.level >= LEVELS.length) drawMessage("You won!", ["You're the pufferfish champion!", `Score ${state.score}   Best ${state.best}`, `${go} to play again`], -360); // above, to show the crown
     else if (worldOf(next) !== worldOf(state.level)) drawMessage(`World ${worldOf(state.level)} complete!`, `+1 heart! ${go} for world ${worldOf(next)}`);
     else drawMessage("Level complete!", isBossLevel(next) ? `${go} to fight the boss!` : `${go} for level ${levelName(next)}`);
   }
@@ -1346,4 +1412,4 @@ loadArt().catch((err) => {
 requestAnimationFrame(frame);
 
 // Hook for automated tests (tests/game_test.html drives the game step by step).
-window.pufferfish = { LOSE_BUTTONS, pause: () => { paused = true; }, heartsAt, REWARD, REWARD_DONE, STALACTITE, DARTER, SEER, SPIKE, setControls: (m) => { controls = m; }, showTouch: () => { touchUI = true; }, COLOURS, state, update, draw, keys, art, startLevel, LEVELS, HEARTS, FOLLOW_TURN, PUFF, MOTHER, DIRS, press: () => { jabPressed = true; }, W, H };
+window.pufferfish = { POINTS, LOSE_BUTTONS, pause: () => { paused = true; }, heartsAt, REWARD, REWARD_DONE, STALACTITE, DARTER, SEER, SPIKE, setControls: (m) => { controls = m; }, showTouch: () => { touchUI = true; }, COLOURS, state, update, draw, keys, art, startLevel, LEVELS, HEARTS, FOLLOW_TURN, PUFF, MOTHER, DIRS, press: () => { jabPressed = true; }, W, H };

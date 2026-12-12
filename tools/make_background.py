@@ -210,9 +210,48 @@ def background(plain=False):
     return "\n".join(parts)
 
 
+def seabed():
+    """World 2: close to the sea bed. Corals and kelp rise from the bottom edge (no sand), in slightly
+    deeper water. Decoration is kept low and to the sides so the middle stays clear."""
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}">',
+        "<defs>",
+        '<linearGradient id="water" x1="0" y1="0" x2="0" y2="1">'
+        '<stop offset="0" stop-color="#4fbad3"/><stop offset="0.6" stop-color="#2e8ca6"/>'
+        '<stop offset="1" stop-color="#226f86"/></linearGradient>',
+        "</defs>",
+        f'<rect width="{W}" height="{H}" fill="url(#water)"/>',
+    ]
+    for x, w in [(260, 120), (700, 160), (1180, 110)]:
+        parts.append(
+            f'<path d="M{x},0 L{x + w},0 L{x + w * 2.2 + 120},{H} L{x + 120},{H} Z" fill="white" opacity="0.06"/>'
+        )
+    for cx, cy, r in [(300, 260, 160), (1250, 330, 200), (820, 140, 120)]:
+        parts.append(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="white" opacity="0.05"/>')
+    parts.append(far_kelp())
+    base = H + 40  # everything grows from just below the bottom edge
+    # tall kelp at the sides
+    parts.append(kelp(60, base, 980, 50, 44, "#6cbf4a", "#4f9c35", 0.6))
+    parts.append(kelp(170, base, 700, 42, 36, "#86cf55", "#5ea83a", 2.3))
+    parts.append(kelp(1530, base, 1000, 50, 46, "#6cbf4a", "#4f9c35", 1.5))
+    parts.append(kelp(1420, base, 640, 40, 32, "#86cf55", "#5ea83a", 3.4))
+    # corals along the bottom edge, kept low
+    parts.append(fan_coral(330, H + 30, 120, "#a77fd6"))
+    parts.append(branch_coral(520, H + 25, 110, "#f27fa5"))
+    parts.append(brain_coral(720, H + 20, 120, 95, "#f5a65b"))
+    parts.append(kelp(860, base, 300, 34, 22, "#86cf55", "#5ea83a", 1.1))
+    parts.append(branch_coral(990, H + 25, 95, "#f5c84c"))
+    parts.append(fan_coral(1170, H + 30, 105, "#f27fa5"))
+    parts.append(branch_coral(1290, H + 25, 80, "#a77fd6"))
+    parts.append("</svg>")
+    return "\n".join(parts)
+
+
 if __name__ == "__main__":
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(background())
     plain = OUT.with_name("water.svg")  # just the water: gradient, light rays, soft patches, distant kelp
     plain.write_text(background(plain=True))
-    print(OUT, plain)
+    sea = OUT.with_name("seabed.svg")  # world 2
+    sea.write_text(seabed())
+    print(OUT, plain, sea)

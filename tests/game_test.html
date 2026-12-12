@@ -20,8 +20,9 @@ function overlaps() {
 }
 function run() {
   if (!g.art.fish) return setTimeout(run, 50);
-  // 0. levels: enemy counts and how many follow you
-  const want = [[2, 0], [3, 1], [4, 2]];
+  g.HEARTS.dropChance = 0; // no random heart drops, except in the hearts test
+  // 0. levels: enemy counts and how many follow you (world 2 has more followers)
+  const want = [[2, 0], [3, 1], [4, 2], [1, 0], [3, 1], [4, 2], [5, 3], [1, 0]];
   want.forEach(([n, chasers], i) => {
     g.startLevel(i + 1);
     const c = g.state.enemies.filter((e) => e.style === "chase").length;
@@ -142,9 +143,100 @@ function run() {
   g.update(1 / 60);
   ok(g.state.bombs === 2 && g.state.flying.length === 1, `the bomb button fires a bomb (${g.state.bombs} left)`);
 
-  // leave a boss-level frame on screen for a visual check
+  // 7. a hit follower is turned around, then turns back one 45-degree step every 0.1 s until it points at you
+  g.startLevel(5);
+  g.state.enemies.forEach((o) => { o.shootIn = 999; o.puffIn = 999; });
+  const ch = g.state.enemies.find((o) => o.style === "chase");
+  g.state.enemies.filter((o) => o !== ch).forEach((o) => { o.x = 1500; o.y = 100; });
+  const pf = g.state.player; pf.x = 600; pf.y = 600; pf.dir = [1, 0]; pf.hurt = 999;
+  ch.x = 600 + pf.radius + ch.radius + 30; ch.y = 600; ch.dirIndex = 4; ch.dir = g.DIRS[4]; ch.vx = ch.vy = 0;
+  g.press(); g.update(1 / 60); g.update(1 / 60);
+  ok(ch.dirIndex === 0, `hit follower is turned around (pointing ${ch.dirIndex}, was 4)`);
+  const changes = []; let tt = 0, prev = ch.dirIndex;
+  for (let k = 0; k < 60; k++) {
+    g.update(1 / 60); tt += 1 / 60;
+    if (ch.dirIndex !== prev) { changes.push([tt, (ch.dirIndex - prev + 8) % 8]); prev = ch.dirIndex; }
+  }
+  const oneStep = changes.every(([, d]) => d === 1 || d === 7);
+  const gaps = changes.slice(1).map(([t1], i) => t1 - changes[i][0]);
+  const want4 = ((Math.round(Math.atan2(pf.y - ch.y, pf.x - ch.x) / (Math.PI / 4)) % 8) + 8) % 8;
+  ok(changes.length === 4 && oneStep, `turns back in 4 single steps (${changes.map(([, d]) => d).join(",")})`);
+  ok(gaps.every((d) => d > 0.08 && d < 0.12) && Math.abs(gaps.reduce((x, y) => x + y, 0) / gaps.length - 0.1) < 0.01, `0.1 s per step (${gaps.map((d) => d.toFixed(2)).join(", ")} s)`);
+  ok(ch.dirIndex === want4, `ends up pointing at you (${ch.dirIndex})`);
+
+  // 8. a puffer-upper puffs up and fires 8 spikes all round, then shrinks back
+  g.startLevel(5);
+  const pu = g.state.enemies.find((o) => o.style === "puff");
+  g.state.enemies.forEach((o) => { o.shootIn = 999; });
+  g.state.player.hurt = 999; g.state.spikes = [];
+  const r0 = pu.radius; pu.puffIn = 0.001;
+  step(0.35);
+  ok(g.state.spikes.length === 8, `puffer-upper fires 8 spikes at once (${g.state.spikes.length})`);
+  ok(pu.radius > r0 * 1.3, `and is puffed up (radius ${r0} -> ${pu.radius.toFixed(0)})`);
+  step(1);
+  ok(Math.abs(pu.radius - r0) < 0.01, `then shrinks back`);
+
+  // 9. a sneaky shooter aims at you and keeps its distance
+  g.startLevel(6);
+  const sn = g.state.enemies.find((o) => o.style === "sniper");
+  g.state.enemies.filter((o) => o !== sn).forEach((o) => { o.x = 100; o.y = 100; o.shootIn = 999; });
+  const ps = g.state.player; ps.x = 400; ps.y = 300; ps.hurt = 999;
+  sn.x = 1200; sn.y = 900; g.state.spikes = []; sn.shootIn = 0.001; g.update(1 / 60);
+  const spk = g.state.spikes[0];
+  const aimErr = spk ? Math.abs(Math.atan2(spk.vy, spk.vx) - Math.atan2(ps.y - sn.y, ps.x - sn.x)) : 9;
+  ok(spk && aimErr < 0.02, `sneaky shooter aims at you (off by ${aimErr.toFixed(3)} rad)`);
+  sn.x = 520; sn.y = 300; sn.shootIn = 999;
+  const d0 = Math.hypot(sn.x - ps.x, sn.y - ps.y);
+  step(2.0);
+  const d1 = Math.hypot(sn.x - ps.x, sn.y - ps.y);
+  ok(d1 > d0 + 100, `and backs off when you're close (${d0.toFixed(0)} -> ${d1.toFixed(0)} px)`);
+
+  // 10. the mother pufferfish: 12 health, lets out small fish (at most 4), puffs up with 12 spikes
+  g.startLevel(8);
+  const mo = g.state.enemies[0];
+  ok(mo.style === "mother" && mo.health === 12 && g.state.bombs === 3, `level 2-4 is the mother: health ${mo.health}, ${g.state.bombs} bombs`);
+  g.state.player.hurt = 9999; mo.puffIn = 999;
+  step(20);
+  const babies = g.state.enemies.filter((o) => o.style === "baby" && !o.dead).length;
+  ok(babies >= 2 && babies <= 4, `she lets out small fish, at most 4 (${babies})`);
+  g.state.spikes = []; g.state.enemies.forEach((o) => { o.shootIn = 999; }); mo.puffIn = 0.001;
+  step(0.35);
+  ok(g.state.spikes.length === 12, `she puffs up and fires 12 spikes (${g.state.spikes.length})`);
+  const baby = g.state.enemies.find((o) => o.style === "baby" && !o.dead);
+  g.state.player.x = baby.x - 150; g.state.player.y = baby.y; g.state.player.dir = [1, 0];
+  g.state.player.sword.t = -1; g.state.player.sword.cooldown = 0;
+  g.press(); step(0.15);
+  ok(baby.dead, `a small fish dies in one hit`);
+
+  // 11. hearts: a killed fish can drop one; swim over it to get a heart back
+  g.startLevel(1);
+  g.HEARTS.dropChance = 1;
+  g.state.enemies.forEach((o) => { o.shootIn = 999; });
+  const ph = g.state.player, vic = g.state.enemies[0];
+  ph.health = 2; ph.hurt = 999;
+  for (let hit = 0; hit < 3; hit++) {
+    vic.turnIn = 999; ph.x = 600; ph.y = 600; ph.dir = [1, 0];
+    vic.x = 750; vic.y = 610; vic.vx = vic.vy = 0; vic.dirIndex = 0;
+    g.press(); step(0.5);
+  }
+  ok(vic.dead && g.state.pickups.length === 1, `killed fish drops a heart (${g.state.pickups.length})`);
+  const hp = g.state.pickups[0];
+  ph.x = hp.x; ph.y = hp.y; g.update(1 / 60);
+  ok(ph.health === 3 && g.state.pickups.length === 0, `swimming over it gives a heart back (health ${ph.health})`);
+  g.HEARTS.dropChance = 0;
+
+  // 12. beating the world 1 boss goes on to world 2
   g.startLevel(4);
-  step(2.5);
+  g.state.enemies.forEach((o) => { o.dead = true; });
+  step(0.1);
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+  window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter" }));
+  ok(g.state.level === 5 && g.LEVELS[4].world === 2, `after the world 1 boss comes world 2 (level ${g.state.level})`);
+
+  // leave a boss-level frame on screen for a visual check
+  g.startLevel(8);
+  g.state.player.hurt = 9999;
+  step(7.2);
   g.state.player.x = 700; g.state.player.y = 700; g.press(); g.update(1 / 60);
   g.draw();
   document.getElementById("out").textContent = out.join("\n");

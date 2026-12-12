@@ -20,29 +20,77 @@ const HURT_TIME = 1.0;       // player can't be hurt again for this long after a
 const BOSS = { size: 360, radius: 118, health: 12, speed: 85, spikeEvery: 2.0, spread: 0.35, knockback: 0.3 };
 const BOMB = { count: 3, speed: 560, range: 750, blast: 170, damage: 3 };
 const TOUCH = { tapTime: 0.25, tapMove: 25, holdTime: 0.15 }; // a tap is short and still; a hold steers
+const FOLLOW_TURN = 0.1;     // followers turn one step (45 degrees) at a time, this many seconds per step
+// Puffer-uppers: every few seconds stop, puff up and fire spikes all round, then shrink back.
+const PUFF = { every: 4.0, grow: 0.25, hold: 0.35, shrink: 0.25, scale: 1.45, spikes: 8 };
+// Sneaky shooters: keep their distance and aim their spikes at you.
+const SNIPER = { speed: 120, near: 450, far: 750, every: 3.0 };
+// World 2 boss: the mother pufferfish puffs up (12 spikes) and lets out small fish.
+const MOTHER = { size: 430, radius: 140, health: 12, speed: 70, puffEvery: 3.5, spikes: 12, spawnEvery: 6.0, maxBabies: 4 };
+const BABY = { size: 100, radius: 33, health: 1, speed: 140 };
+// Hearts dropped by killed fish (not bosses): picked up by swimming over them, up to the maximum.
+const HEARTS = { dropChance: 0.25, life: 8, blink: 2 };
 
-// Levels: enemy start positions and movement styles ("wander" = doesn't follow you, "chase" = follows you).
+// Levels, grouped into worlds of 3 levels + a boss. Enemy styles: "wander" (doesn't follow you), "chase" (follows
+// you), "puff" (puffer-upper), "sniper" (sneaky shooter), "boss" (world 1 boss), "mother" (world 2 boss).
 const LEVELS = [
-  [ // level 1: 2 enemies, neither follows you
+  { world: 1, enemies: [ // 2 enemies, neither follows you
     { x: 250, y: 220, style: "wander", dir: 0 },
     { x: 1350, y: 980, style: "wander", dir: 4 },
-  ],
-  [ // level 2: 3 enemies, 1 follows you
+  ] },
+  { world: 1, enemies: [ // 3 enemies, 1 follows you
     { x: 250, y: 220, style: "wander", dir: 0 },
     { x: 1350, y: 220, style: "wander", dir: 4 },
     { x: 800, y: 160, style: "chase" },
-  ],
-  [ // level 3: 4 enemies, 2 follow you
+  ] },
+  { world: 1, enemies: [ // 4 enemies, 2 follow you
     { x: 250, y: 220, style: "wander", dir: 0 },
     { x: 1350, y: 980, style: "wander", dir: 4 },
     { x: 1350, y: 220, style: "chase" },
     { x: 250, y: 980, style: "chase" },
-  ],
-  [ // level 4: the boss (bombs only on this level)
+  ] },
+  { world: 1, enemies: [ // the boss (bombs only on boss levels)
     { x: 1200, y: 330, style: "boss" },
-  ],
+  ] },
+  { world: 2, enemies: [ // by the sea bed: more followers, puffer-uppers and sneaky shooters
+    { x: 250, y: 220, style: "wander", dir: 0 },
+    { x: 1350, y: 220, style: "chase" },
+    { x: 1300, y: 880, style: "puff", dir: 4 },
+  ] },
+  { world: 2, enemies: [
+    { x: 250, y: 220, style: "wander", dir: 0 },
+    { x: 1350, y: 220, style: "chase" },
+    { x: 250, y: 880, style: "chase" },
+    { x: 1350, y: 880, style: "sniper" },
+  ] },
+  { world: 2, enemies: [
+    { x: 250, y: 220, style: "chase" },
+    { x: 1350, y: 220, style: "chase" },
+    { x: 800, y: 140, style: "chase" },
+    { x: 250, y: 880, style: "puff", dir: 0 },
+    { x: 1350, y: 880, style: "sniper" },
+  ] },
+  { world: 2, enemies: [ // the mother pufferfish
+    { x: 1150, y: 380, style: "mother" },
+  ] },
 ];
-const isBossLevel = (level) => LEVELS[level - 1].some((e) => e.style === "boss");
+const BOSS_STYLES = ["boss", "mother"];
+// Each type of enemy has its own colour: [hue shift in degrees, saturation] applied to the mustard angry fish.
+// The player keeps the original colours. Cyan and blue-green are avoided, as they vanish into the water.
+const COLOURS = {
+  wander: [-32, 1.7],   // orange
+  chase: [-50, 2.2],    // red
+  puff: [170, 1.6],     // blue
+  sniper: [75, 1.5],    // green
+  boss: [-105, 1.6],    // magenta
+  mother: [-145, 1.6],  // violet
+  baby: [-145, 1.6],    // violet, like their mother
+};
+const FOLLOWERS = ["chase", "boss", "mother", "baby"];
+const isBossLevel = (level) => LEVELS[level - 1].enemies.some((e) => BOSS_STYLES.includes(e.style));
+const worldOf = (level) => LEVELS[level - 1].world;
+// e.g. "2-3": world 2, its third level
+const levelName = (level) => `${worldOf(level)}-${LEVELS.slice(0, level).filter((l) => l.world === worldOf(level)).length}`;
 
 // 8 directions, clockwise from right (screen y points down).
 const DIRS = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]]
@@ -86,8 +134,9 @@ function rasterise(img, w, h) {
   return c;
 }
 
-// Rotate the hue of every pixel (the same matrix as SVG's feColorMatrix hueRotate).
-function hueRotate(c, deg) {
+// Rotate the hue of every pixel (the same matrix as SVG's feColorMatrix hueRotate), then scale its saturation.
+// The red crosses of a dead fish are left red.
+function hueRotate(c, deg, sat = 1) {
   const g = c.getContext("2d");
   const im = g.getImageData(0, 0, c.width, c.height), d = im.data;
   const a = deg * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a);
@@ -98,36 +147,44 @@ function hueRotate(c, deg) {
   ];
   for (let i = 0; i < d.length; i += 4) {
     const r = d[i], gg = d[i + 1], b = d[i + 2];
-    d[i] = m[0] * r + m[1] * gg + m[2] * b;
-    d[i + 1] = m[3] * r + m[4] * gg + m[5] * b;
-    d[i + 2] = m[6] * r + m[7] * gg + m[8] * b;
+    if (r > 150 && gg < 110 && b < 110) continue; // red cross
+    const nr = m[0] * r + m[1] * gg + m[2] * b;
+    const ng = m[3] * r + m[4] * gg + m[5] * b;
+    const nb = m[6] * r + m[7] * gg + m[8] * b;
+    const l = 0.213 * nr + 0.715 * ng + 0.072 * nb;
+    d[i] = l + (nr - l) * sat;
+    d[i + 1] = l + (ng - l) * sat;
+    d[i + 2] = l + (nb - l) * sat;
   }
   g.putImageData(im, 0, 0);
   return c;
 }
 
-let waterImg = null, background = null;
+const bgImgs = {};       // world -> background SVG image
+const backgrounds = {};  // world -> background drawn at the canvas size
 function prerenderBackground() {
-  if (!waterImg) return;
-  background = rasterise(waterImg, canvas.width, canvas.height);
+  for (const w in bgImgs) backgrounds[w] = rasterise(bgImgs[w], canvas.width, canvas.height);
 }
 
 async function loadArt() {
-  const [fish, angry, dead, water] = await Promise.all([
+  const [fish, angry, dead, water, seabed] = await Promise.all([
     loadImage("../art/pufferfish.svg"),
     loadImage("../art/pufferfish_angry.svg"),
     loadImage("../art/pufferfish_dead.svg"),
     loadImage("../art/background/water.svg"),
+    loadImage("../art/background/seabed.svg"),
   ]);
   const px = 512; // offscreen width for fish sprites
   art.fish = rasterise(fish, px, Math.round(px * ART_ASPECT));
   art.angry = rasterise(angry, px, Math.round(px * ART_ASPECT));
   art.dead = rasterise(dead, px, Math.round(px * ART_ASPECT));
-  // the boss is the same fish, bigger and recoloured
-  const bpx = 1024;
-  art.boss = hueRotate(rasterise(angry, bpx, Math.round(bpx * ART_ASPECT)), -60);
-  art.bossDead = hueRotate(rasterise(dead, bpx, Math.round(bpx * ART_ASPECT)), -60);
-  waterImg = water;
+  // each enemy type is the angry fish in its own colour (bosses drawn larger, as they're bigger on screen)
+  for (const [style, [deg, sat]] of Object.entries(COLOURS)) {
+    const w = BOSS_STYLES.includes(style) ? 1024 : px, h = Math.round(w * ART_ASPECT);
+    art[style] = [hueRotate(rasterise(angry, w, h), deg, sat), hueRotate(rasterise(dead, w, h), deg, sat)];
+  }
+  bgImgs[1] = water;
+  bgImgs[2] = seabed;
   prerenderBackground();
 }
 
@@ -207,11 +264,12 @@ function toggleFullscreen() {
 }
 
 // ---- game state ---------------------------------------------------------------------------
-const state = { level: 1, player: null, enemies: [], spikes: [], bombs: 0, flying: [], booms: [], over: null, overTime: 0 };
+const state = { level: 1, player: null, enemies: [], spikes: [], bombs: 0, flying: [], booms: [], pickups: [],
+                over: null, overTime: 0 };
 
 function makeFish(x, y, size, radius, health) {
   return {
-    x, y, size, radius, health,
+    x, y, size, radius, health, maxHealth: health, baseSize: size, baseRadius: radius,
     vx: 0, vy: 0,        // knockback velocity (decays)
     dir: [-1, 0],        // facing / movement direction (unit vector)
     flip: false,         // true = drawn facing right (the art faces left)
@@ -225,21 +283,75 @@ function startLevel(level = state.level) {
   state.player.dir = [1, 0]; state.player.flip = true;
   state.player.sword = { t: -1, hit: new Set(), cooldown: 0 };
   state.player.hurt = 0;
-  state.enemies = LEVELS[level - 1].map((e, i) => {
-    const boss = e.style === "boss";
-    const f = boss ? makeFish(e.x, e.y, BOSS.size, BOSS.radius, BOSS.health)
-                   : makeFish(e.x, e.y, ENEMY.size, ENEMY.radius, ENEMY.health);
-    f.style = e.style;
-    f.dirIndex = e.dir ?? 0;
-    f.turnIn = 1 + Math.random() * 1.5;
-    f.shootIn = 1.0 + i * 0.6; // staggered so they don't all fire together
-    return f;
-  });
+  state.enemies = LEVELS[level - 1].enemies.map(makeEnemy);
   state.spikes = [];
   state.bombs = isBossLevel(level) ? BOMB.count : 0;
   state.flying = [];
   state.booms = [];
+  state.pickups = [];
   state.over = null;
+}
+
+function makeEnemy(e, i = 0) {
+  const stats = {
+    boss: [BOSS.size, BOSS.radius, BOSS.health],
+    mother: [MOTHER.size, MOTHER.radius, MOTHER.health],
+    baby: [BABY.size, BABY.radius, BABY.health],
+  }[e.style] || [ENEMY.size, ENEMY.radius, ENEMY.health];
+  const f = makeFish(e.x, e.y, ...stats);
+  f.style = e.style;
+  f.dirIndex = e.dir ?? 4;
+  f.dir = DIRS[f.dirIndex];
+  f.turnIn = 1 + Math.random() * 1.5; // wanderers: time to the next turn
+  f.turnStep = 0;                     // followers: time to the next 45-degree step
+  f.shootIn = 1.0 + i * 0.6;          // staggered so they don't all fire together
+  f.puff = -1;                        // time into a puff (-1 = not puffing)
+  f.puffIn = 2.0 + i * 0.7;
+  f.spawnIn = 3.0;                    // mother: time to the next small fish
+  return f;
+}
+
+// Direction index (0-7) from a fish towards a point.
+function dirIndexTo(f, x, y) {
+  return ((Math.round(Math.atan2(y - f.y, x - f.x) / (Math.PI / 4)) % 8) + 8) % 8;
+}
+
+// Followers turn one 45-degree step at a time (FOLLOW_TURN seconds per step) towards a direction:
+// e.g. left, left-down, down, down-right... the shorter way round.
+function turnTowards(e, target, dt) {
+  e.turnStep -= dt;
+  if (e.dirIndex === target) { e.turnStep = Math.max(0, e.turnStep); return; }
+  if (e.turnStep > 1e-6) return;
+  const diff = (target - e.dirIndex + 8) % 8;
+  e.dirIndex = (e.dirIndex + (diff < 4 ? 1 : 7)) % 8;
+  e.turnStep += FOLLOW_TURN; // keep the remainder, so steps are FOLLOW_TURN apart on average
+  if (e.turnStep < 0) e.turnStep = FOLLOW_TURN;
+}
+
+// A hit follower is turned around (and has to turn back step by step).
+function turnAround(e) {
+  if (e.style !== "chase" && e.style !== "baby") return;
+  e.dirIndex = (e.dirIndex + 4) % 8;
+  e.dir = DIRS[e.dirIndex];
+  e.turnStep = FOLLOW_TURN;
+}
+
+function kill(e) {
+  e.dead = true;
+  e.puff = -1; e.size = e.baseSize; e.radius = e.baseRadius;
+  if (!BOSS_STYLES.includes(e.style) && Math.random() < HEARTS.dropChance) state.pickups.push({ x: e.x, y: e.y, t: 0 });
+}
+
+function puffScale(e, grow, hold, shrink) {
+  const t = e.puff;
+  if (t < grow) return 1 + (PUFF.scale - 1) * t / grow;
+  if (t < grow + hold) return PUFF.scale;
+  return 1 + (PUFF.scale - 1) * Math.max(0, 1 - (t - grow - hold) / shrink);
+}
+
+function fireSpike(e, angle) {
+  const ux = Math.cos(angle), uy = Math.sin(angle);
+  state.spikes.push({ x: e.x + ux * (e.radius + 20), y: e.y + uy * (e.radius + 20), vx: ux * SPIKE.speed, vy: uy * SPIKE.speed });
 }
 
 // ---- update -------------------------------------------------------------------------------
@@ -288,11 +400,19 @@ function update(dt) {
   bombPressed = false;
 
   // enemies
+  const born = [];
   for (const e of state.enemies) {
     if (e.dead) continue;
-    if ((e.style === "chase" || e.style === "boss") && !p.dead) {
-      const a = Math.atan2(p.y - e.y, p.x - e.x);
-      e.dirIndex = ((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8;
+    const puffer = e.style === "puff" || e.style === "mother";
+
+    // which way to go
+    if (FOLLOWERS.includes(e.style) && !p.dead) {
+      turnTowards(e, dirIndexTo(e, p.x, p.y), dt);
+    } else if (e.style === "sniper" && !p.dead) {
+      const d = Math.hypot(p.x - e.x, p.y - e.y);
+      const towards = dirIndexTo(e, p.x, p.y);
+      // too close: back off; too far: come closer; otherwise circle round sideways
+      turnTowards(e, d < SNIPER.near ? (towards + 4) % 8 : d > SNIPER.far ? towards : (towards + 2) % 8, dt);
     } else {
       e.turnIn -= dt;
       if (e.turnIn <= 0) { // turn to a neighbouring direction only
@@ -305,24 +425,60 @@ function update(dt) {
     }
     e.dir = DIRS[e.dirIndex];
     if (Math.abs(e.dir[0]) > 0.01) e.flip = e.dir[0] > 0;
-    const speed = e.style === "boss" ? BOSS.speed : e.style === "chase" ? ENEMY.chaseSpeed : ENEMY.wanderSpeed;
-    e.x += e.dir[0] * speed * dt;
-    e.y += e.dir[1] * speed * dt;
+    const speed = { boss: BOSS.speed, mother: MOTHER.speed, baby: BABY.speed, chase: ENEMY.chaseSpeed,
+                    sniper: SNIPER.speed }[e.style] ?? ENEMY.wanderSpeed;
+    if (e.puff < 0) { // puffed-up fish stay still
+      e.x += e.dir[0] * speed * dt;
+      e.y += e.dir[1] * speed * dt;
+    }
 
-    e.shootIn -= dt;
-    if (e.shootIn <= 0) {
-      const boss = e.style === "boss";
-      e.shootIn += boss ? BOSS.spikeEvery : SPIKE.every;
-      const base = Math.atan2(e.dir[1], e.dir[0]);
-      for (const off of boss ? [-BOSS.spread, 0, BOSS.spread] : [0]) {
-        const ux = Math.cos(base + off), uy = Math.sin(base + off);
-        state.spikes.push({
-          x: e.x + ux * (e.radius + 20), y: e.y + uy * (e.radius + 20),
-          vx: ux * SPIKE.speed, vy: uy * SPIKE.speed,
-        });
+    // shooting
+    if (puffer) {
+      const n = e.style === "mother" ? MOTHER.spikes : PUFF.spikes;
+      if (e.puff < 0) {
+        e.puffIn -= dt;
+        if (e.puffIn <= 0) e.puff = 0;
+      } else {
+        const before = e.puff;
+        e.puff += dt;
+        if (before < PUFF.grow && e.puff >= PUFF.grow) { // fully puffed: spikes all round
+          for (let k = 0; k < n; k++) fireSpike(e, k * 2 * Math.PI / n + (e.style === "mother" ? 0 : Math.PI / 8));
+        }
+        if (e.puff > PUFF.grow + PUFF.hold + PUFF.shrink) {
+          e.puff = -1;
+          e.puffIn = e.style === "mother" ? MOTHER.puffEvery : PUFF.every;
+        }
+      }
+      const sc = e.puff < 0 ? 1 : puffScale(e, PUFF.grow, PUFF.hold, PUFF.shrink);
+      e.size = e.baseSize * sc;
+      e.radius = e.baseRadius * sc;
+    } else {
+      e.shootIn -= dt;
+      if (e.shootIn <= 0) {
+        e.shootIn += e.style === "boss" ? BOSS.spikeEvery : e.style === "sniper" ? SNIPER.every : SPIKE.every;
+        const base = Math.atan2(e.dir[1], e.dir[0]);
+        if (e.style === "boss") for (const off of [-BOSS.spread, 0, BOSS.spread]) fireSpike(e, base + off);
+        else if (e.style === "sniper") fireSpike(e, Math.atan2(p.y - e.y, p.x - e.x)); // aimed at you
+        else fireSpike(e, base);
+      }
+    }
+
+    // the mother lets out small fish
+    if (e.style === "mother") {
+      e.spawnIn -= dt;
+      if (e.spawnIn <= 0) {
+        e.spawnIn = MOTHER.spawnEvery;
+        const alive = state.enemies.filter((o) => o.style === "baby" && !o.dead).length;
+        for (const side of [-1, 1]) {
+          if (alive + born.length >= MOTHER.maxBabies) break;
+          const b = makeEnemy({ x: e.x + side * (e.radius + 50), y: e.y + 40, style: "baby", dir: side > 0 ? 0 : 4 });
+          b.shootIn = 2 + Math.random() * 2;
+          born.push(b);
+        }
       }
     }
   }
+  state.enemies.push(...born);
 
   // knockback, floating, flashes
   for (const f of [p, ...state.enemies]) {
@@ -362,6 +518,16 @@ function update(dt) {
     }
   }
   state.spikes = state.spikes.filter((sp) => !sp.gone && sp.x > -60 && sp.x < W + 60 && sp.y > -60 && sp.y < H + 60);
+
+  // hearts: bob in place, picked up by swimming over them (if a heart is missing), gone after a while
+  for (const h of state.pickups) {
+    h.t += dt;
+    if (!p.dead && p.health < PLAYER.health && Math.hypot(h.x - p.x, h.y - p.y) < p.radius + 28) {
+      p.health += 1;
+      h.gone = true;
+    }
+  }
+  state.pickups = state.pickups.filter((h) => !h.gone && h.t < HEARTS.life);
 
   // win / lose
   if (!state.over) {
@@ -433,13 +599,14 @@ function swordHits(p) {
     if (!touched) continue;
     p.sword.hit.add(e);
     // pushed back along the sword, alive or dead
-    const k = e.style === "boss" ? KNOCKBACK * BOSS.knockback : KNOCKBACK;
+    const k = BOSS_STYLES.includes(e.style) ? KNOCKBACK * BOSS.knockback : KNOCKBACK;
     e.vx += p.dir[0] * k;
     e.vy += p.dir[1] * k;
     if (!e.dead) {
       e.health -= 1;
       e.flash = 0.25;
-      if (e.health <= 0) e.dead = true;
+      if (e.health <= 0) kill(e);
+      else turnAround(e);
     }
   }
 }
@@ -451,12 +618,13 @@ function explode(x, y) {
     if (d > BOMB.blast + e.radius) continue;
     // pushed away from the blast, alive or dead
     const ux = (e.x - x) / (d || 1), uy = (e.y - y) / (d || 1);
-    const k = (e.style === "boss" ? BOSS.knockback : 1) * KNOCKBACK;
+    const k = (BOSS_STYLES.includes(e.style) ? BOSS.knockback : 1) * KNOCKBACK;
     e.vx += ux * k; e.vy += uy * k;
     if (!e.dead) {
       e.health -= BOMB.damage;
       e.flash = 0.35;
-      if (e.health <= 0) e.dead = true;
+      if (e.health <= 0) kill(e);
+      else turnAround(e);
     }
   }
 }
@@ -539,29 +707,23 @@ function drawHud() {
   ctx.save();
   ctx.translate(40, 40);
   ctx.globalAlpha = 0.45; ctx.fillStyle = "#10262d";
-  roundRect(0, 0, state.bombs || isBossLevel(state.level) ? 426 + 3 * 62 : 426, 86, 24); ctx.fill();
+  roundRect(0, 0, isBossLevel(state.level) ? 470 + 3 * 60 : 470, 86, 24); ctx.fill();
   ctx.globalAlpha = 1;
   ctx.fillStyle = "white";
   ctx.font = 'bold 40px "Arial Rounded MT Bold", "Helvetica Neue", sans-serif';
-  ctx.fillText(`Level ${state.level}`, 26, 58);
+  ctx.fillText(`Level ${levelName(state.level)}`, 26, 58);
   for (let i = 0; i < PLAYER.health; i++) {
     ctx.save();
-    ctx.translate(232 + i * 70, 47);
+    ctx.translate(276 + i * 70, 47);
     ctx.scale(0.85, 0.85);
     if (i >= p.health) ctx.globalAlpha = 0.3;
-    ctx.fillStyle = "#ff5d73"; ctx.fill(HEART);
-    ctx.strokeStyle = INK; ctx.lineWidth = 6; ctx.lineJoin = "round"; ctx.stroke(HEART);
-    ctx.lineCap = "round"; ctx.lineWidth = 5;
-    ctx.strokeStyle = "rgba(255,255,255,0.75)";
-    ctx.beginPath(); ctx.moveTo(-24, -12); ctx.bezierCurveTo(-24, -20, -18, -26, -11, -26); ctx.stroke();
-    ctx.strokeStyle = "rgba(201,58,82,0.6)";
-    ctx.beginPath(); ctx.moveTo(8, 14); ctx.bezierCurveTo(14, 9, 22, 2, 25, -6); ctx.stroke();
+    drawHeartShape();
     ctx.restore();
   }
   if (isBossLevel(state.level)) {
     for (let i = 0; i < BOMB.count; i++) {
       ctx.save();
-      ctx.translate(450 + i * 58, 50);
+      ctx.translate(494 + i * 58, 50);
       ctx.scale(0.62, 0.62);
       if (i >= state.bombs) ctx.globalAlpha = 0.3;
       drawBombShape();
@@ -603,7 +765,7 @@ function drawBoom(bm) {
 }
 
 function drawBossBar() {
-  const boss = state.enemies.find((e) => e.style === "boss");
+  const boss = state.enemies.find((e) => BOSS_STYLES.includes(e.style));
   const health = boss ? Math.max(0, boss.health) : 0;
   ctx.save();
   ctx.translate(400, 1120);
@@ -612,7 +774,7 @@ function drawBossBar() {
   ctx.globalAlpha = 1; ctx.fillStyle = "white";
   ctx.font = 'bold 30px "Arial Rounded MT Bold", "Helvetica Neue", sans-serif';
   ctx.fillText("BOSS", 0, 28);
-  for (let i = 0; i < BOSS.health; i++) {
+  for (let i = 0; i < (boss ? boss.maxHealth : BOSS.health); i++) {
     roundRect(110 + i * 57, -2, 50, 36, 9);
     ctx.fillStyle = i < health ? "#ff5d73" : "#3b4a52"; ctx.fill();
     ctx.strokeStyle = INK; ctx.lineWidth = 5; ctx.stroke();
@@ -632,6 +794,28 @@ function drawBombButton() {
   ctx.restore();
 }
 
+function drawHeartShape() {
+  ctx.fillStyle = "#ff5d73"; ctx.fill(HEART);
+  ctx.strokeStyle = INK; ctx.lineWidth = 6; ctx.lineJoin = "round"; ctx.stroke(HEART);
+  ctx.lineCap = "round"; ctx.lineWidth = 5;
+  ctx.strokeStyle = "rgba(255,255,255,0.75)";
+  ctx.beginPath(); ctx.moveTo(-24, -12); ctx.bezierCurveTo(-24, -20, -18, -26, -11, -26); ctx.stroke();
+  ctx.strokeStyle = "rgba(201,58,82,0.6)";
+  ctx.beginPath(); ctx.moveTo(8, 14); ctx.bezierCurveTo(14, 9, 22, 2, 25, -6); ctx.stroke();
+}
+
+// A dropped heart: bobs gently, blinks before it disappears.
+function drawPickup(h) {
+  if (h.t > HEARTS.life - HEARTS.blink && Math.floor(h.t * 8) % 2 === 0) return;
+  ctx.save();
+  ctx.translate(h.x, h.y + Math.sin(h.t * 4) * 6);
+  ctx.beginPath(); ctx.arc(0, 0, 44, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(255,255,255,0.25)"; ctx.fill();
+  ctx.scale(0.9, 0.9);
+  drawHeartShape();
+  ctx.restore();
+}
+
 function drawMessage(title, sub) {
   ctx.save();
   ctx.globalAlpha = Math.min(1, state.overTime * 2);
@@ -647,13 +831,15 @@ function drawMessage(title, sub) {
 
 function draw() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const background = backgrounds[worldOf(state.level)];
   if (background) ctx.drawImage(background, 0, 0);
   else { ctx.fillStyle = "#3aa3bd"; ctx.fillRect(0, 0, canvas.width, canvas.height); }
   ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
   if (!art.fish) return;
 
   const p = state.player;
-  const sprites = (e) => e.style === "boss" ? [art.boss, art.bossDead] : [art.angry, art.dead];
+  const sprites = (e) => art[e.style] || [art.angry, art.dead];
+  for (const h of state.pickups) drawPickup(h);
   for (const e of state.enemies) if (e.dead) drawFish(e, ...sprites(e)); // dead ones behind
   for (const sp of state.spikes) drawSpike(sp);
   for (const e of state.enemies) if (!e.dead) drawFish(e, ...sprites(e));
@@ -672,9 +858,9 @@ function draw() {
   const go = touchUI ? "Tap" : "Press Enter";
   if (state.over === "win") {
     const next = state.level + 1;
-    if (state.level < LEVELS.length) {
-      drawMessage("Level complete!", isBossLevel(next) ? `${go} to fight the boss!` : `${go} for level ${next}`);
-    } else drawMessage("You won!", `${go} to play again`);
+    if (state.level >= LEVELS.length) drawMessage("You won!", `${go} to play again`);
+    else if (worldOf(next) !== worldOf(state.level)) drawMessage(`World ${worldOf(state.level)} complete!`, `${go} for world ${worldOf(next)}`);
+    else drawMessage("Level complete!", isBossLevel(next) ? `${go} to fight the boss!` : `${go} for level ${levelName(next)}`);
   }
   if (state.over === "lose") drawMessage("Oh no!", `${go} to try again`);
 }
@@ -690,7 +876,9 @@ function frame(now) {
 }
 
 resize();
-startLevel();
+// Start on a given level with e.g. game/#level=5 (handy for trying out world 2).
+const startAt = Number((location.hash.match(/level=(\d+)/) || [])[1]);
+startLevel(startAt >= 1 && startAt <= LEVELS.length ? startAt : 1);
 loadArt().catch((err) => {
   console.error(err);
   document.body.insertAdjacentHTML("beforeend",
@@ -700,4 +888,4 @@ loadArt().catch((err) => {
 requestAnimationFrame(frame);
 
 // Hook for automated tests (tests/game_test.html drives the game step by step).
-window.pufferfish = { state, update, draw, keys, art, startLevel, LEVELS, press: () => { jabPressed = true; }, W, H };
+window.pufferfish = { COLOURS, state, update, draw, keys, art, startLevel, LEVELS, HEARTS, FOLLOW_TURN, PUFF, MOTHER, DIRS, press: () => { jabPressed = true; }, W, H };

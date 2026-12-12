@@ -79,12 +79,31 @@ movement, or should there be up/down poses?
 
 - `game/index.html` + `game/game.js` (plain JavaScript, canvas, no build step). Serve the project folder and open
   `http://localhost:8123/game/`. Arrow keys move, space jabs the sword, Enter restarts, F toggles full screen.
-- Levels: 1 = 2 enemies, none following; 2 = 3 enemies, 1 following; 3 = 4 enemies, 2 following; 4 = boss.
-  Winning a level goes on to the next (after the boss, back to 1); losing replays the same level with full hearts.
-- Boss (level 4): same angry fish, ~2x size, recoloured pink; 12 health (bar at the bottom); follows you slowly;
-  fires a fan of 3 spikes every 2 s; pushed back much less than a fish. Bombs (3, boss level only; B key or the
-  bomb button on touch screens) fly in the facing direction and explode on touching an enemy, at a wall or after
-  750 px: 3 damage to everything within the blast.
+- Worlds of 3 levels + a boss; the HUD shows e.g. "Level 2-3". Winning a level goes on to the next (after the last
+  boss, back to 1-1); losing replays the same level with full hearts. `game/#level=5` starts on a given level.
+  - World 1, open water (`art/background/water.svg`): 1-1 = 2 enemies, none following; 1-2 = 3, 1 following;
+    1-3 = 4, 2 following; 1-4 = boss.
+  - World 2, close to the sea bed: corals and kelp rising from the bottom edge, no sand
+    (`art/background/seabed.svg`). More followers: 2-1 = wanderer, follower, puffer-upper; 2-2 = wanderer,
+    2 followers, sneaky shooter; 2-3 = 3 followers, puffer-upper, sneaky shooter; 2-4 = the mother pufferfish.
+- Colours: each enemy type is the angry fish in its own colour (`COLOURS` in `game.js`: a hue shift and a
+  saturation boost): wanderers orange, followers red, puffer-uppers blue, sneaky shooters green, boss 1 magenta,
+  the mother and her small fish violet. The player keeps the original mustard. Dead fish keep red crosses.
+  `tests/fish_colours.html` shows them all side by side.
+- Followers turn one 45-degree step at a time, 0.1 s per step, the shorter way round (e.g. left, left-down, down,
+  down-right...) until they point at you. Hitting one (sword or bomb) turns it around, so it has to turn back.
+- Puffer-upper: wanders; every 4 s stops, puffs up to ~1.45x and fires 8 spikes all round, then shrinks back.
+- Sneaky shooter: keeps its distance (backs off inside 450 px, closes in beyond 750 px, otherwise
+  circles round) and fires spikes aimed straight at you every 3 s.
+- Boss 1 (level 1-4): same angry fish, ~2x size; 12 health (bar at the bottom); follows you slowly;
+  fires a fan of 3 spikes every 2 s; pushed back much less than a fish.
+- Boss 2, the mother pufferfish (level 2-4): bigger still; 12 health; follows slowly; every 3.5 s puffs up
+  and fires 12 spikes all round; every 6 s lets out 2 small fish (at most 4 alive), which follow you, shoot, and
+  die in one hit.
+- Bombs (3, boss levels only; B key or the bomb button on touch screens) fly in the facing direction and explode
+  on touching an enemy, at a wall or after 750 px: 3 damage to everything within the blast.
+- Hearts: a killed fish (not a boss) drops a heart 1 time in 4. It bobs in place for 8 s (blinking for the last 2)
+  and gives a heart back if you swim over it while missing one.
 - Touch (iPad): press and hold to swim towards your finger (8 directions); a quick tap jabs the sword; tap to
   continue after a win or loss. Can be added to the Home Screen (manifest + icons in `game/`) to run full screen. Enemy contact does no damage (only spikes hurt). Spikes pass through other
   enemies. Tuning values are at the top of `game.js`.
@@ -110,7 +129,7 @@ movement, or should there be up/down poses?
 - Can enemy spikes hit other enemies?
 - Wanderer: how long before it turns? What happens at a wall?
 - Do bosses have their own attacks or movement patterns?
-- Win/lose conditions per level; any pickups (extra bombs, health)?
+- Win/lose conditions per level. (Pickups: hearts only, decided 2026-12-12.)
 - Sound and music?
 
 ## Engine

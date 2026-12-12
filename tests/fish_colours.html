@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html><body style="margin:0;background:#3aa3bd">
+<canvas id="game" style="display:none"></canvas>
+<canvas id="lineup" width="1600" height="420"></canvas>
+<script src="../game/game.js"></script>
+<script>
+// Every fish type side by side, alive and dead, on the water colour: for checking the colours.
+const g = window.pufferfish;
+function show() {
+  if (!g.art.fish) return setTimeout(show, 50);
+  const c = document.getElementById("lineup").getContext("2d");
+  const types = [["player", [g.art.fish, g.art.dead]], ...Object.keys(g.COLOURS).map((k) => [k, g.art[k]])];
+  types.forEach(([name, [alive, dead]], i) => {
+    const x = 20 + i * 196;
+    c.drawImage(alive, x, 40, 180, 154);
+    c.save(); c.translate(x, 380); c.scale(1, -1); c.drawImage(dead, 0, 0, 180, 154); c.restore();
+    c.fillStyle = "white"; c.font = "bold 26px sans-serif"; c.fillText(name, x + 40, 28);
+  });
+  document.title = "done";
+}
+show();
+</script>
+</body></html>

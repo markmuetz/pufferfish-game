@@ -1,7 +1,7 @@
 # Pufferfish
 
 A small browser game: you are a pufferfish with a sword, surrounded by angry pufferfish that shoot spikes.
-Three levels and a boss. Runs on a computer (keyboard) or an iPad (touch).
+Two worlds (open water, then the sea bed), each with three levels and a boss. Runs on a computer (keyboard) or an iPad (touch).
 
 **Play:** https://markmuetz.github.io/pufferfish-game/
 
@@ -23,8 +23,8 @@ The page loads its pictures as separate files, so it has to be served, not opene
 python3 -m http.server 8123
 ```
 
-then open http://localhost:8123/game/. `tests/game_test.html` (same server) plays the game with scripted input
-and checks the rules.
+then open http://localhost:8123/game/ (add `#level=5` to the address to start on a given level, e.g. world 2). `tests/game_test.html` (same server) plays the game with scripted input
+and checks the rules; `tests/fish_colours.html` shows every fish type side by side.
 
 ## Layout
 

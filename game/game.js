@@ -1257,13 +1257,21 @@ function drawMessage(title, sub, dy = 0) {
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.translate(0, dy);
+  // sub can be one line or several; the box grows to fit the text (fonts differ between browsers)
+  const lines = Array.isArray(sub) ? sub : [sub];
+  const font = (px) => `bold ${px}px "Arial Rounded MT Bold", "Helvetica Neue", sans-serif`;
+  ctx.font = font(80);
+  let wide = ctx.measureText(title).width;
+  ctx.font = font(36);
+  for (const l of lines) wide = Math.max(wide, ctx.measureText(l).width);
+  const bw = Math.min(W - 60, Math.max(840, wide + 120)), bh = 190 + lines.length * 50;
   ctx.fillStyle = "rgba(16,38,45,0.55)";
-  roundRect(W / 2 - 420, H / 2 - 130, 840, 240, 40); ctx.fill();
+  roundRect(W / 2 - bw / 2, H / 2 - 130, bw, bh, 40); ctx.fill();
   ctx.fillStyle = "white"; ctx.textAlign = "center";
-  ctx.font = 'bold 80px "Arial Rounded MT Bold", "Helvetica Neue", sans-serif';
-  ctx.fillText(title, W / 2, H / 2 - 10);
-  ctx.font = 'bold 36px "Arial Rounded MT Bold", "Helvetica Neue", sans-serif';
-  ctx.fillText(sub, W / 2, H / 2 + 60);
+  ctx.font = font(80);
+  ctx.fillText(title, W / 2, H / 2 - 10, bw - 80);
+  ctx.font = font(36);
+  lines.forEach((l, i) => ctx.fillText(l, W / 2, H / 2 + 60 + i * 50, bw - 80)); // (squeezed if it would still overflow)
   ctx.restore();
 }
 
@@ -1301,7 +1309,7 @@ function draw() {
   const go = touchUI ? "Tap" : "Press Enter";
   if (state.over === "win") {
     const next = state.level + 1;
-    if (state.level >= LEVELS.length) drawMessage("You won!", `You're the pufferfish champion! ${go} to play again`, -330); // above, to show the crown
+    if (state.level >= LEVELS.length) drawMessage("You won!", ["You're the pufferfish champion!", `${go} to play again`], -360); // above, to show the crown
     else if (worldOf(next) !== worldOf(state.level)) drawMessage(`World ${worldOf(state.level)} complete!`, `+1 heart! ${go} for world ${worldOf(next)}`);
     else drawMessage("Level complete!", isBossLevel(next) ? `${go} to fight the boss!` : `${go} for level ${levelName(next)}`);
   }

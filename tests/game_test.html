@@ -137,6 +137,20 @@ function run() {
   g.update(1 / 60);
   ok(pt.sword.t >= 0, `a quick tap jabs the sword`);
   step(0.5);
+  // the tap aims the jab: an enemy up and to the left (not one of the 8 directions) is hit
+  const tgt = g.state.enemies[0];
+  tgt.style = "wander"; tgt.turnIn = 999; tgt.vx = tgt.vy = 0;
+  pt.x = 800; pt.y = 700; pt.dir = [1, 0]; pt.flip = true;
+  const ang = -2.6; // about 150 degrees round from facing right
+  tgt.x = 800 + Math.cos(ang) * 150; tgt.y = 700 + Math.sin(ang) * 150;
+  const h0 = tgt.health;
+  cv.dispatchEvent(new PointerEvent("pointerdown", at(800 + Math.cos(ang) * 300, 700 + Math.sin(ang) * 300)));
+  cv.dispatchEvent(new PointerEvent("pointerup", at(800 + Math.cos(ang) * 300, 700 + Math.sin(ang) * 300)));
+  g.update(1 / 60); g.update(1 / 60);
+  const aimErr2 = Math.abs(Math.atan2(pt.dir[1], pt.dir[0]) - ang);
+  ok(aimErr2 < 0.02 && !pt.flip, `the jab goes towards the tapped spot (off by ${aimErr2.toFixed(3)} rad, facing left)`);
+  ok(tgt.health === h0 - 1, `and hits the fish there (health ${h0} -> ${tgt.health})`);
+  step(0.5);
   g.startLevel(4);
   cv.dispatchEvent(new PointerEvent("pointerdown", at(1480, 1080)));
   cv.dispatchEvent(new PointerEvent("pointerup", at(1480, 1080)));

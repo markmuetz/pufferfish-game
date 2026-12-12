@@ -10,7 +10,7 @@ Two worlds (open water, then the sea bed), each with three levels and a boss. Ru
 | | Keyboard | iPad / touch |
 |---|---|---|
 | Move (8 directions) | Arrow keys | Press and hold where you want to go |
-| Jab the sword | Space | Tap |
+| Jab the sword | Space | Tap where you want the jab to go |
 | Bomb (boss level only) | B | Bomb button, bottom right |
 | Next level / try again | Enter | Tap |
 | Full screen | F | Share > Add to Home Screen, then open from the icon |

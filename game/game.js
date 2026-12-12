@@ -1,7 +1,7 @@
 // Pufferfish.
 // Keyboard: arrow keys move (8 directions), space jabs the sword, B fires a bomb (boss level only),
 // Enter continues after a win or loss, F toggles full screen.
-// Touch (iPad): press and hold to swim towards your finger, tap to jab, bomb button on the boss level,
+// Touch (iPad): press and hold to swim towards your finger, tap to jab towards where you tapped, bomb button on the boss level,
 // tap to continue after a win or loss.
 // The arena is a fixed 1600x1200 (4:3) and is scaled to fit the window, letterboxed.
 "use strict";
@@ -191,6 +191,7 @@ async function loadArt() {
 // ---- input --------------------------------------------------------------------------------
 const keys = new Set();
 let jabPressed = false, bombPressed = false;
+let jabAt = null; // touch: the point tapped, which the jab aims at (keyboard jabs go the way you're facing)
 window.addEventListener("keydown", (e) => {
   if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) e.preventDefault();
   if (e.key === " " && !e.repeat) jabPressed = true;
@@ -239,7 +240,7 @@ canvas.addEventListener("pointermove", (e) => {
 function endTouch(e) {
   if (e.pointerId !== touch.id) return;
   const held = performance.now() / 1000 - touch.t0;
-  if (!touch.steering && held < TOUCH.tapTime) jabPressed = true;
+  if (!touch.steering && held < TOUCH.tapTime) { jabPressed = true; jabAt = [touch.x0, touch.y0]; }
   touch.id = null;
   touch.steering = false;
 }
@@ -381,7 +382,16 @@ function update(dt) {
     // sword
     const s = p.sword;
     s.cooldown -= dt;
-    if (jabPressed && !p.dead && s.t < 0 && s.cooldown <= 0) { s.t = 0; s.hit.clear(); }
+    if (jabPressed && !p.dead && s.t < 0 && s.cooldown <= 0) {
+      if (jabAt) { // a tap: turn to face the tapped point and jab that way
+        const dx = jabAt[0] - p.x, dy = jabAt[1] - p.y, l = Math.hypot(dx, dy);
+        if (l > 1) {
+          p.dir = [dx / l, dy / l];
+          if (Math.abs(p.dir[0]) > 0.01) p.flip = p.dir[0] > 0;
+        }
+      }
+      s.t = 0; s.hit.clear();
+    }
     if (s.t >= 0) {
       s.t += dt;
       if (s.t < SWORD.out + SWORD.hold) swordHits(p);
@@ -397,6 +407,7 @@ function update(dt) {
     }
   }
   jabPressed = false;
+  jabAt = null;
   bombPressed = false;
 
   // enemies

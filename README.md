@@ -1,4 +1,4 @@
-# Pufferfish
+# The Rise of the Puffy King
 
 A small browser game: you are a pufferfish with a sword, surrounded by angry pufferfish that shoot spikes.
 Three worlds (open water, the sea bed, sea caves), each with three levels and a boss. Runs on a computer (keyboard) or an iPad (touch).

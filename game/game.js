@@ -1,4 +1,4 @@
-// Pufferfish.
+// The Rise of the Puffy King: a pufferfish game.
 // Keyboard: arrow keys move (8 directions), space jabs the sword, B fires a bomb (boss level only),
 // Enter continues after a win or loss, F toggles full screen.
 // Touch (iPad): press and hold to swim towards your finger, tap to jab towards where you tapped, bomb button on the boss level,
@@ -238,6 +238,11 @@ window.addEventListener("keydown", (e) => {
   if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) e.preventDefault();
   if (e.key === " " && !e.repeat) jabPressed = true;
   if ((e.key === "b" || e.key === "B") && !e.repeat) bombPressed = true;
+  if (state.screen === "title") {
+    if ((e.key === "Enter" || e.key === " ") && !e.repeat) { e.preventDefault(); startGame(); }
+    if ((e.key === "f" || e.key === "F") && !e.repeat) toggleFullscreen();
+    return;
+  }
   if (e.key === "Enter" && canAdvance()) advance();
   if ((e.key === "s" || e.key === "S") && state.over === "lose" && canAdvance()) skipLevel();
   if ((e.key === "f" || e.key === "F") && !e.repeat) toggleFullscreen();
@@ -253,6 +258,14 @@ function advance() {
   if (state.over === "win") startLevel(state.level % LEVELS.length + 1);
   else startLevel(state.level);
 }
+// From the opening screen: a new game.
+function startGame() {
+  state.maxHealth = PLAYER.health;
+  state.scoreAtStart = 0;
+  jabPressed = bombPressed = false;
+  startLevel(1);
+}
+
 // After losing you can skip the level instead of trying again. Skipping a boss gives no extra heart; skipping the
 // last level starts a new game.
 function skipLevel() {
@@ -293,6 +306,7 @@ function toArena(e) {
 canvas.addEventListener("pointerdown", (e) => {
   e.preventDefault();
   if (e.pointerType === "touch") touchUI = true;
+  if (state.screen === "title") { startGame(); return; } // a tap anywhere (or on Play) starts
   if (state.over) {
     if (!canAdvance()) return;
     if (state.over === "win") { advance(); return; }
@@ -367,7 +381,7 @@ function toggleFullscreen() {
 // ---- game state ---------------------------------------------------------------------------
 const state = { level: 1, player: null, enemies: [], spikes: [], bombs: 0, flying: [], booms: [], pickups: [], stalactites: [], shards: [],
                 over: null, overTime: 0, maxHealth: PLAYER.health, reward: null, msgDelay: 0,
-                score: 0, scoreAtStart: 0, popups: [], best: loadBest() };
+                score: 0, scoreAtStart: 0, popups: [], best: loadBest(), screen: "title", titleT: 0 };
 
 function makeFish(x, y, size, radius, health) {
   return {
@@ -390,6 +404,7 @@ function saveBest() {
 }
 
 function startLevel(level = state.level) {
+  state.screen = "play";
   state.level = level;
   state.score = state.scoreAtStart; // trying again or skipping goes back to the score at the start of the level
   state.popups = [];
@@ -510,6 +525,7 @@ function fireSpike(e, angle) {
 
 // ---- update -------------------------------------------------------------------------------
 function update(dt) {
+  if (state.screen === "title") { state.titleT += dt; return; }
   const p = state.player;
 
   if (!state.over) {
@@ -1341,11 +1357,12 @@ function drawMessage(title, sub, dy = 0) {
 
 function draw() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  const background = backgrounds[worldOf(state.level)];
+  const background = backgrounds[state.screen === "title" ? 1 : worldOf(state.level)];
   if (background) ctx.drawImage(background, 0, 0);
   else { ctx.fillStyle = "#3aa3bd"; ctx.fillRect(0, 0, canvas.width, canvas.height); }
   ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
   if (!art.fish) return;
+  if (state.screen === "title") { drawTitle(); return; }
 
   const p = state.player;
   const sprites = (e) => art[e.style] || [art.angry, art.dead];
@@ -1386,6 +1403,89 @@ function draw() {
   drawReward(); // on top of everything
 }
 
+// ---- opening screen ------------------------------------------------------------------------
+const PLAY_BUTTON = { x: W / 2, y: 1000, w: 380, h: 130 };
+// Fish drifting past behind the title: [style, y, speed (px/s, + = right), size, start x]
+const TITLE_FISH = [["chase", 330, 70, 130, 200], ["puff", 560, -55, 150, 1300], ["sniper", 780, 85, 120, 500],
+                    ["wander", 250, -45, 110, 900], ["darter", 900, -75, 120, 100], ["mother", 640, 40, 210, 1500]];
+
+function drawTitle() {
+  const t = state.titleT;
+  // fish drifting across, wrapping round
+  for (const [style, y, v, size, x0] of TITLE_FISH) {
+    const span = W + 400, x = ((x0 + v * t) % span + span) % span - 200;
+    const f = { x, y: y + Math.sin(t * 1.3 + x0) * 14, size, flip: v > 0, dead: false, flash: 0 };
+    ctx.save(); ctx.globalAlpha = 0.85;
+    drawFish(f, (art[style] || [art.angry])[0]);
+    ctx.restore();
+  }
+  // a soft dark band behind the title so it reads clearly
+  ctx.save();
+  ctx.fillStyle = "rgba(16,38,45,0.35)";
+  roundRect(170, 70, W - 340, 330, 60); ctx.fill();
+  ctx.restore();
+  // title
+  const font = (px) => `bold ${px}px "Arial Rounded MT Bold", "Helvetica Neue", sans-serif`;
+  ctx.save();
+  ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
+  ctx.font = font(72);
+  ctx.lineWidth = 14; ctx.strokeStyle = INK; ctx.strokeText("The Rise of the", W / 2, 150);
+  ctx.fillStyle = "white"; ctx.fillText("The Rise of the", W / 2, 150);
+  ctx.translate(W / 2, 290);
+  ctx.rotate(Math.sin(t * 1.6) * 0.025); // a gentle sway
+  ctx.font = font(170);
+  ctx.lineWidth = 26; ctx.strokeStyle = INK; ctx.strokeText("Puffy King", 0, 0);
+  ctx.fillStyle = "#f5c84c"; ctx.fillText("Puffy King", 0, 0);
+  // a light line along the top of the letters
+  ctx.save();
+  ctx.beginPath(); ctx.rect(-W / 2, -90, W, 55); ctx.clip();
+  ctx.fillStyle = "#ffe9a6"; ctx.fillText("Puffy King", 0, 0);
+  ctx.restore();
+  ctx.restore();
+  // the king himself: the player fish, big, with the crown, bobbing
+  const king = { x: W / 2, y: 650 + Math.sin(t * 2) * 16, size: 330, flip: true, dead: false, flash: 0 };
+  ctx.save();
+  ctx.translate(king.x, king.y + 150);
+  ctx.scale(1, 0.25);
+  ctx.beginPath(); ctx.arc(0, 0, 130, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(16,38,45,0.18)"; ctx.fill(); // shadow
+  ctx.restore();
+  drawFish(king, art.fish);
+  const [cx, cy] = crownSpot(king);
+  ctx.save();
+  ctx.translate(cx, cy - 6);
+  ctx.rotate(0.12 + Math.sin(t * 2 + 0.6) * 0.04);
+  ctx.scale(1.7, 1.7);
+  drawCrownShape();
+  ctx.restore();
+  ctx.save(); ctx.translate(cx, cy - 20); drawRays(110, 34, (t * 0.8) % 1, 12, 0.55); ctx.restore();
+  // Play button
+  const b = PLAY_BUTTON, pulse = 1 + Math.sin(t * 4) * 0.03;
+  ctx.save();
+  ctx.translate(b.x, b.y); ctx.scale(pulse, pulse);
+  roundRect(-b.w / 2, -b.h / 2, b.w, b.h, 44);
+  ctx.fillStyle = "#ffd36e"; ctx.fill();
+  ctx.strokeStyle = INK; ctx.lineWidth = 8; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-110, -30); ctx.lineTo(-58, 0); ctx.lineTo(-110, 30); ctx.closePath(); // play triangle
+  ctx.fillStyle = INK; ctx.fill();
+  ctx.font = font(74); ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText("Play", 40, 4);
+  ctx.restore();
+  // best score and controls
+  ctx.save();
+  ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
+  ctx.font = font(34);
+  const lines = [];
+  if (state.best > 0) lines.push(`Best score ${state.best}`);
+  lines.push(touchUI ? "Joypad to swim, sword button to jab" : "Arrow keys to swim, Space to jab, B for bombs");
+  lines.forEach((l, i) => {
+    const y = 1110 + i * 46 - (lines.length - 1) * 23;
+    ctx.lineWidth = 9; ctx.strokeStyle = "rgba(16,38,45,0.8)"; ctx.strokeText(l, W / 2, y);
+    ctx.fillStyle = "white"; ctx.fillText(l, W / 2, y);
+  });
+  ctx.restore();
+}
+
 // ---- main loop ----------------------------------------------------------------------------
 let last = performance.now();
 let paused = false; // the tests stop the game running by itself
@@ -1403,6 +1503,7 @@ const startAt = Number((location.hash.match(/level=(\d+)/) || [])[1]);
 const firstLevel = startAt >= 1 && startAt <= LEVELS.length ? startAt : 1;
 state.maxHealth = heartsAt(firstLevel); // e.g. world 3 with 5 hearts
 startLevel(firstLevel);
+if (!startAt) state.screen = "title"; // the opening screen, unless a level was asked for
 loadArt().catch((err) => {
   console.error(err);
   document.body.insertAdjacentHTML("beforeend",
@@ -1412,4 +1513,4 @@ loadArt().catch((err) => {
 requestAnimationFrame(frame);
 
 // Hook for automated tests (tests/game_test.html drives the game step by step).
-window.pufferfish = { POINTS, LOSE_BUTTONS, pause: () => { paused = true; }, heartsAt, REWARD, REWARD_DONE, STALACTITE, DARTER, SEER, SPIKE, setControls: (m) => { controls = m; }, showTouch: () => { touchUI = true; }, COLOURS, state, update, draw, keys, art, startLevel, LEVELS, HEARTS, FOLLOW_TURN, PUFF, MOTHER, DIRS, press: () => { jabPressed = true; }, W, H };
+window.pufferfish = { PLAY_BUTTON, startGame, POINTS, LOSE_BUTTONS, pause: () => { paused = true; }, heartsAt, REWARD, REWARD_DONE, STALACTITE, DARTER, SEER, SPIKE, setControls: (m) => { controls = m; }, showTouch: () => { touchUI = true; }, COLOURS, state, update, draw, keys, art, startLevel, LEVELS, HEARTS, FOLLOW_TURN, PUFF, MOTHER, DIRS, press: () => { jabPressed = true; }, W, H };

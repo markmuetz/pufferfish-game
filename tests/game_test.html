@@ -22,6 +22,18 @@ function run() {
   if (!g.art.fish) return setTimeout(run, 50);
   g.pause(); // only the test moves the game on
   const savedBest = localStorage.getItem("pufferfish-best"); // put back at the end, so testing can't change your best
+  // opening screen: the game starts there; Enter (or a tap) starts level 1 with 3 hearts and no points
+  ok(g.state.screen === "title", `the game opens on the title screen (${g.state.screen})`);
+  g.update(1 / 60); g.draw();
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" })); window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter" }));
+  ok(g.state.screen === "play" && g.state.level === 1 && g.state.player.health === 3 && g.state.score === 0, `Enter starts level 1 (${g.state.screen}, level ${g.state.level})`);
+  g.state.screen = "title";
+  { const cv0 = document.getElementById("game"), r0 = cv0.getBoundingClientRect(), s0 = r0.width / g.W, b = g.PLAY_BUTTON;
+    const ev = { clientX: r0.left + b.x * s0, clientY: r0.top + b.y * s0, pointerId: 30, pointerType: "touch", bubbles: true };
+    cv0.dispatchEvent(new PointerEvent("pointerdown", ev)); cv0.dispatchEvent(new PointerEvent("pointerup", ev)); }
+  ok(g.state.screen === "play" && g.state.level === 1, `tapping Play starts the game`);
+  g.update(1 / 60);
+  ok(g.state.player.sword.t < 0, `and doesn't also jab the sword`);
   g.HEARTS.dropChance = 0; // no random heart drops, except in the hearts test
   // 0. levels: enemy counts and how many follow you (world 2 has more followers)
   const want = [[2, 0], [3, 1], [4, 2], [1, 0], [3, 1], [4, 2], [5, 3], [1, 0], [3, 1], [4, 1], [5, 2], [1, 0]];

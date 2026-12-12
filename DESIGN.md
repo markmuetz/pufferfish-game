@@ -1,4 +1,6 @@
-# Pufferfish game: design notes
+# The Rise of the Puffy King: design notes
+
+(The pufferfish game; its name was given on 2026-12-12.)
 
 Status: early, **in flux**. Requirements and design will change; treat this as the current snapshot, not a spec.
 Recorded 2026-12-12.
@@ -113,6 +115,10 @@ movement, or should there be up/down poses?
   die in one hit.
 - Bombs (3, boss levels only; B key or the bomb button on touch screens) fly in the facing direction and explode
   on touching an enemy, at a wall or after 750 px: 3 damage to everything within the blast.
+- Opening screen: "The Rise of the / Puffy King" (gold, thick outline, swaying gently) over the world 1 water, the
+  player fish large with the crown, bobbing, coloured enemy fish drifting past, a yellow Play button, the best score
+  and a one-line controls hint (joypad or keyboard). A tap anywhere, Enter or Space starts a new game. Skipped when
+  the address asks for a level (`#level=N`).
 - Losing: "Oh no!" with two buttons, Try again (Enter) and Skip level (S). Only the buttons respond, so a stray tap
   doesn't skip. Skipping a boss gives no extra heart; skipping the last level starts a new game.
 - Extra hearts: beating a boss gives +1 heart for the rest of the game (3 in world 1, 4 in world 2, 5 in world 3;

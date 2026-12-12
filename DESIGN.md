@@ -99,7 +99,7 @@ movement, or should there be up/down poses?
 - Darter (world 3, pale like a real cave fish): swims about for 2 s, stops and turns to face you for 0.3 s, darts
   at 700 px/s for 0.4 s, then fires a spike straight at you.
 - Boss 3, the cave boss (level 3-4, dark slate): 13 health; follows slowly; fires one spike at where you will be if
-  you keep swimming the same way, then 1 s later 8 spikes one after another (0.09 s apart), starting at the top
+  you keep swimming the same way, then 1 s later 8 spikes one after another (0.2 s apart), starting at the top
   and going clockwise; rests 1.6 s and repeats.
 - Followers turn one 45-degree step at a time, 0.1 s per step, the shorter way round (e.g. left, left-down, down,
   down-right...) until they point at you. Hitting one (sword or bomb) turns it around, so it has to turn back.
@@ -114,11 +114,14 @@ movement, or should there be up/down poses?
 - Bombs (3, boss levels only; B key or the bomb button on touch screens) fly in the facing direction and explode
   on touching an enemy, at a wall or after 750 px: 3 damage to everything within the blast.
 - Extra hearts: beating a boss gives +1 heart for the rest of the game (3 in world 1, 4 in world 2, 5 in world 3;
-  a sixth after the last boss, then a new game starts with 3). A big heart springs up in the middle with white lines
-  radiating from it (like the sword's motion lines), then swoops up into the heart bar, landing with a bounce and a
-  burst; all hearts fill up, then the "World complete" message appears. Starting with `#level=N` gives the hearts
-  you'd have by then. Bosses get harder: 11, 12 and 13 health.
-- `tests/game_test.html#reward=<s>` leaves the heart animation on screen at that time, for checking how it looks.
+  a new game starts with 3). A big heart springs up in the middle with white lines radiating from it (like the
+  sword's motion lines), then swoops up into the heart bar, landing with a bounce and a burst; all hearts fill up,
+  then the "World complete" message appears. Starting with `#level=N` gives the hearts you'd have by then.
+- The last boss gives a crown instead of a heart: it springs up the same way, then flies onto the fish's head and
+  stays there; "You won!" is shown higher up so the crowned fish can be seen.
+- Bosses get harder: 11, 12 and 13 health.
+- `tests/game_test.html#reward=<s>` leaves the heart animation on screen at that time (`#reward=<s>,crown` for the
+  crown), for checking how it looks.
 - Hearts: a killed fish (not a boss) drops a heart 1 time in 4. It bobs in place for 8 s (blinking for the last 2)
   and gives a heart back if you swim over it while missing one.
 - Touch (iPad), decided 2026-12-12: a joypad bottom left (8 directions; the knob follows your thumb), a sword button

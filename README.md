@@ -1,7 +1,7 @@
 # Pufferfish
 
 A small browser game: you are a pufferfish with a sword, surrounded by angry pufferfish that shoot spikes.
-Two worlds (open water, then the sea bed), each with three levels and a boss. Runs on a computer (keyboard) or an iPad (touch).
+Three worlds (open water, the sea bed, sea caves), each with three levels and a boss. Runs on a computer (keyboard) or an iPad (touch).
 
 **Play:** https://markmuetz.github.io/pufferfish-game/
 

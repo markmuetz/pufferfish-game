@@ -90,6 +90,17 @@ movement, or should there be up/down poses?
   saturation boost): wanderers orange, followers red, puffer-uppers blue, sneaky shooters green, boss 1 magenta,
   the mother and her small fish violet. The player keeps the original mustard. Dead fish keep red crosses.
   `tests/fish_colours.html` shows them all side by side.
+  - World 3, sea caves (`art/background/seacave.svg`): dark water framed by rock, glowing anemones; stalactites
+    hang from the roof and fall. 3-1 = wanderer, follower, darter; 3-2 = follower, 2 darters, sneaky shooter;
+    3-3 = 2 followers, 2 darters, puffer-upper; 3-4 = the cave boss.
+- Falling stalactites (world 3): 7 hang from the roof (drawn by the game, not the background). Every 2-4 s one
+  shakes for 0.9 s, then falls, hurting whatever it hits (you, or any fish including bosses: 1 damage each). It
+  shatters on the floor and grows back over 5 s.
+- Darter (world 3, pale like a real cave fish): swims about for 2 s, stops and turns to face you for 0.3 s, darts
+  at 700 px/s for 0.4 s, then fires a spike straight at you.
+- Boss 3, the cave boss (level 3-4, dark slate): 12 health; follows slowly; fires one spike at where you will be if
+  you keep swimming the same way, then 1 s later 8 spikes one after another (0.09 s apart), starting at the top
+  and going clockwise; rests 1.6 s and repeats.
 - Followers turn one 45-degree step at a time, 0.1 s per step, the shorter way round (e.g. left, left-down, down,
   down-right...) until they point at you. Hitting one (sword or bomb) turns it around, so it has to turn back.
 - Puffer-upper: wanders; every 4 s stops, puffs up to ~1.45x and fires 8 spikes all round, then shrinks back.

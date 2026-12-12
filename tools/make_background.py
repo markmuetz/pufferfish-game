@@ -3,7 +3,8 @@ flat colours).
 
     python3 tools/make_background.py
 
-Writes art/background/reef.svg (1600x1200, i.e. 4:3 like an iPad). Decoration stays near the
+Writes art/background/reef.svg (1600x1200, i.e. 4:3 like an iPad), water.svg (world 1), seabed.svg
+(world 2) and seacave.svg (world 3). Decoration stays near the
 edges and floor so the middle of the arena is clear for the fish.
 """
 
@@ -247,6 +248,116 @@ def seabed():
     return "\n".join(parts)
 
 
+ROCK = "#5e5878"
+ROCK_DARK = "#4a4562"
+
+
+def wavy_band(points_fn, n, close):
+    """A rock edge: points along a wobbly line, closed off along the screen edge."""
+    pts = [points_fn(i / n) for i in range(n + 1)]
+    d = "M" + " L".join(f"{x:.0f},{y:.0f}" for x, y in pts) + " " + close
+    return d
+
+
+def cave_rocks():
+    """Rock ceiling, side walls and floor framing the arena; the middle stays open water."""
+    out = []
+    r = random.Random(11)
+    wob = [r.uniform(-1, 1) for _ in range(80)]
+
+    def w(i, amp):
+        return amp * wob[i % len(wob)]
+
+    # ceiling: a band along the top with a lumpy lower edge (stalactites are drawn by the game, so they can fall)
+    n = 24
+    top = wavy_band(lambda f: (f * W, 58 + 14 * math.sin(f * 17) + w(int(f * n), 6)), n, f"L{W},-10 L0,-10 Z")
+    # side walls, lumpy, wider near the bottom
+    n2 = 16
+    left = wavy_band(lambda f: (40 + 30 * f * f + 14 * math.sin(f * 11) + w(int(f * n2) + 30, 6), f * H), n2,
+                     f"L-10,{H} L-10,0 Z")
+    right = wavy_band(lambda f: (W - 40 - 30 * f * f - 14 * math.sin(f * 9 + 1) - w(int(f * n2) + 50, 6), f * H), n2,
+                      f"L{W + 10},{H} L{W + 10},0 Z")
+    for d in (left, right, top):
+        out.append(f'<path d="{d}" fill="{ROCK}" stroke="{INK}" stroke-width="{LINE}" stroke-linejoin="round"/>')
+    # floor: a row of rounded boulders along the bottom edge
+    x = -40
+    k = 0
+    while x < W + 60:
+        bw = r.uniform(150, 260)
+        bh = r.uniform(60, 120)
+        col = ROCK if k % 2 else ROCK_DARK
+        out.append(rock(x + bw / 2, H + 25, bw, bh, col))
+        x += bw * 0.78
+        k += 1
+    # cracks and dark patches on the ceiling for texture
+    for cx in [150, 470, 790, 1110, 1430]:
+        out.append(f'<path d="M{cx},10 q18,14 6,32" fill="none" stroke="{INK}" stroke-width="5" '
+                   f'stroke-linecap="round" opacity="0.5"/>')
+    return "\n".join(out)
+
+
+def glow(cx, cy, r, colour, opacity):
+    return (f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="url(#glow-{colour[1:]})" opacity="{opacity}"/>')
+
+
+def anemone(cx, cy, size, colour, tip):
+    """A small glowing sea anemone: a stubby stalk with a crown of round-tipped tentacles."""
+    out = [glow(cx, cy - size * 0.6, size * 2.4, tip, 0.5)]
+    for i in range(7):
+        a = math.radians(-160 + i * 140 / 6)
+        x2 = cx + math.cos(a) * size * 1.0
+        y2 = cy - size * 0.55 + math.sin(a) * size * 0.9
+        out.append(f'<path d="M{cx},{cy - size * 0.45} Q{(cx + x2) / 2},{y2 + size * 0.2} {x2:.0f},{y2:.0f}" '
+                   f'fill="none" stroke="{INK}" stroke-width="{size * 0.32 + LINE:.0f}" stroke-linecap="round"/>')
+        out.append(f'<path d="M{cx},{cy - size * 0.45} Q{(cx + x2) / 2},{y2 + size * 0.2} {x2:.0f},{y2:.0f}" '
+                   f'fill="none" stroke="{colour}" stroke-width="{size * 0.32:.0f}" stroke-linecap="round"/>')
+        out.append(f'<circle cx="{x2:.0f}" cy="{y2:.0f}" r="{size * 0.17:.0f}" fill="{tip}" stroke="{INK}" '
+                   f'stroke-width="5"/>')
+    out.append(f'<path d="M{cx - size * 0.35},{cy + 10} L{cx - size * 0.28},{cy - size * 0.5} '
+               f'L{cx + size * 0.28},{cy - size * 0.5} L{cx + size * 0.35},{cy + 10} Z" fill="{colour}" '
+               f'stroke="{INK}" stroke-width="{LINE}" stroke-linejoin="round"/>')
+    return "\n".join(out)
+
+
+def seacave():
+    """World 3: sea caves. Dark water framed by rock (ceiling, walls, boulders on the floor), lit by glowing
+    anemones and specks. The stalactites are drawn by the game, so they can fall."""
+    glows = ["#ffd36e", "#8ff0d8", "#ff9ad5"]
+    defs = "".join(
+        f'<radialGradient id="glow-{c[1:]}"><stop offset="0" stop-color="{c}" stop-opacity="0.9"/>'
+        f'<stop offset="1" stop-color="{c}" stop-opacity="0"/></radialGradient>' for c in glows)
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}">',
+        "<defs>",
+        '<linearGradient id="water" x1="0" y1="0" x2="0" y2="1">'
+        '<stop offset="0" stop-color="#2b6b8c"/><stop offset="0.55" stop-color="#1f5273"/>'
+        '<stop offset="1" stop-color="#173f5c"/></linearGradient>',
+        defs,
+        "</defs>",
+        f'<rect width="{W}" height="{H}" fill="url(#water)"/>',
+    ]
+    # a soft shaft of light from a hole in the roof
+    parts.append(f'<path d="M700,0 L900,0 L1080,{H} L560,{H} Z" fill="white" opacity="0.06"/>')
+    # distant cave shapes, no outline, for depth
+    r = random.Random(7)
+    for cx, cy, rx, ry in [(260, 520, 260, 360), (1360, 560, 280, 380), (800, 1150, 520, 220)]:
+        parts.append(f'<ellipse cx="{cx}" cy="{cy}" rx="{rx}" ry="{ry}" fill="#163a55" opacity="0.3"/>')
+    # floating glowing specks
+    for _ in range(26):
+        x, y = r.uniform(120, W - 120), r.uniform(140, H - 160)
+        c = r.choice(glows)
+        parts.append(glow(round(x), round(y), round(r.uniform(14, 26)), c, 0.35))
+        parts.append(f'<circle cx="{x:.0f}" cy="{y:.0f}" r="3" fill="{c}" opacity="0.8"/>')
+    parts.append(cave_rocks())
+    # glowing anemones on the floor boulders
+    parts.append(anemone(300, H - 70, 46, "#e36fae", "#ff9ad5"))
+    parts.append(anemone(690, H - 60, 38, "#3fbfa0", "#8ff0d8"))
+    parts.append(anemone(1040, H - 72, 50, "#e9a93a", "#ffd36e"))
+    parts.append(anemone(1330, H - 62, 40, "#e36fae", "#ff9ad5"))
+    parts.append("</svg>")
+    return "\n".join(parts)
+
+
 if __name__ == "__main__":
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(background())
@@ -254,4 +365,6 @@ if __name__ == "__main__":
     plain.write_text(background(plain=True))
     sea = OUT.with_name("seabed.svg")  # world 2
     sea.write_text(seabed())
-    print(OUT, plain, sea)
+    cave = OUT.with_name("seacave.svg")  # world 3
+    cave.write_text(seacave())
+    print(OUT, plain, sea, cave)

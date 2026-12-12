@@ -28,6 +28,15 @@ const SNIPER = { speed: 120, near: 450, far: 750, every: 3.0 };
 // World 2 boss: the mother pufferfish puffs up (12 spikes) and lets out small fish.
 const MOTHER = { size: 430, radius: 140, health: 12, speed: 70, puffEvery: 3.5, spikes: 12, spawnEvery: 6.0, maxBabies: 4 };
 const BABY = { size: 100, radius: 33, health: 1, speed: 140 };
+// World 3, sea caves: stalactites hang from the roof; now and then one shakes, then falls, hurting whatever it hits
+// (you or any fish, bosses too). It shatters on the floor and grows back.
+const STALACTITE = { xs: [230, 440, 660, 880, 1100, 1320, 1490], top: 52, len: [120, 175], width: [52, 70],
+                     every: [2.0, 4.0], shake: 0.9, gravity: 2200, regrow: 5, floor: H - 70, damage: 1 };
+// Darters: swim about for 2 s, stop and face you for a moment, dart at you, and fire a spike at you.
+const DARTER = { swim: 2.0, aim: 0.3, dart: 0.4, dartSpeed: 700, speed: 140 };
+// World 3 boss: fires a spike at where you'll be (from the way you're swimming), then 1 s later 8 spikes, one
+// after another, starting at the top and going clockwise. Then a rest, and again.
+const SEER = { size: 400, radius: 130, health: 12, speed: 75, ringAfter: 1.0, ringGap: 0.09, rest: 1.6 };
 // Hearts dropped by killed fish (not bosses): picked up by swimming over them, up to the maximum.
 const HEARTS = { dropChance: 0.25, life: 8, blink: 2 };
 
@@ -73,8 +82,29 @@ const LEVELS = [
   { world: 2, enemies: [ // the mother pufferfish
     { x: 1150, y: 380, style: "mother" },
   ] },
+  { world: 3, stalactites: true, enemies: [ // sea caves: falling stalactites, and darters
+    { x: 250, y: 300, style: "wander", dir: 0 },
+    { x: 1350, y: 300, style: "chase" },
+    { x: 1300, y: 900, style: "darter", dir: 4 },
+  ] },
+  { world: 3, stalactites: true, enemies: [
+    { x: 250, y: 300, style: "chase" },
+    { x: 1350, y: 300, style: "darter", dir: 4 },
+    { x: 250, y: 900, style: "darter", dir: 0 },
+    { x: 1350, y: 900, style: "sniper" },
+  ] },
+  { world: 3, stalactites: true, enemies: [
+    { x: 250, y: 300, style: "chase" },
+    { x: 1350, y: 300, style: "chase" },
+    { x: 800, y: 250, style: "darter", dir: 2 },
+    { x: 250, y: 900, style: "darter", dir: 0 },
+    { x: 1350, y: 900, style: "puff", dir: 4 },
+  ] },
+  { world: 3, stalactites: true, enemies: [ // the cave boss
+    { x: 1150, y: 420, style: "seer" },
+  ] },
 ];
-const BOSS_STYLES = ["boss", "mother"];
+const BOSS_STYLES = ["boss", "mother", "seer"];
 // Each type of enemy has its own colour: [hue shift in degrees, saturation] applied to the mustard angry fish.
 // The player keeps the original colours. Cyan and blue-green are avoided, as they vanish into the water.
 const COLOURS = {
@@ -85,8 +115,10 @@ const COLOURS = {
   boss: [-105, 1.6],    // magenta
   mother: [-145, 1.6],  // violet
   baby: [-145, 1.6],    // violet, like their mother
+  darter: [0, 0.12, 1.12], // pale, like a real cave fish
+  seer: [-20, 0.35, 0.62], // dark slate
 };
-const FOLLOWERS = ["chase", "boss", "mother", "baby"];
+const FOLLOWERS = ["chase", "boss", "mother", "baby", "seer"];
 const isBossLevel = (level) => LEVELS[level - 1].enemies.some((e) => BOSS_STYLES.includes(e.style));
 const worldOf = (level) => LEVELS[level - 1].world;
 // e.g. "2-3": world 2, its third level
@@ -136,7 +168,7 @@ function rasterise(img, w, h) {
 
 // Rotate the hue of every pixel (the same matrix as SVG's feColorMatrix hueRotate), then scale its saturation.
 // The red crosses of a dead fish are left red.
-function hueRotate(c, deg, sat = 1) {
+function hueRotate(c, deg, sat = 1, bright = 1) {
   const g = c.getContext("2d");
   const im = g.getImageData(0, 0, c.width, c.height), d = im.data;
   const a = deg * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a);
@@ -152,9 +184,9 @@ function hueRotate(c, deg, sat = 1) {
     const ng = m[3] * r + m[4] * gg + m[5] * b;
     const nb = m[6] * r + m[7] * gg + m[8] * b;
     const l = 0.213 * nr + 0.715 * ng + 0.072 * nb;
-    d[i] = l + (nr - l) * sat;
-    d[i + 1] = l + (ng - l) * sat;
-    d[i + 2] = l + (nb - l) * sat;
+    d[i] = (l + (nr - l) * sat) * bright;
+    d[i + 1] = (l + (ng - l) * sat) * bright;
+    d[i + 2] = (l + (nb - l) * sat) * bright;
   }
   g.putImageData(im, 0, 0);
   return c;
@@ -167,24 +199,26 @@ function prerenderBackground() {
 }
 
 async function loadArt() {
-  const [fish, angry, dead, water, seabed] = await Promise.all([
+  const [fish, angry, dead, water, seabed, seacave] = await Promise.all([
     loadImage("../art/pufferfish.svg"),
     loadImage("../art/pufferfish_angry.svg"),
     loadImage("../art/pufferfish_dead.svg"),
     loadImage("../art/background/water.svg"),
     loadImage("../art/background/seabed.svg"),
+    loadImage("../art/background/seacave.svg"),
   ]);
   const px = 512; // offscreen width for fish sprites
   art.fish = rasterise(fish, px, Math.round(px * ART_ASPECT));
   art.angry = rasterise(angry, px, Math.round(px * ART_ASPECT));
   art.dead = rasterise(dead, px, Math.round(px * ART_ASPECT));
   // each enemy type is the angry fish in its own colour (bosses drawn larger, as they're bigger on screen)
-  for (const [style, [deg, sat]] of Object.entries(COLOURS)) {
+  for (const [style, [deg, sat, bright]] of Object.entries(COLOURS)) {
     const w = BOSS_STYLES.includes(style) ? 1024 : px, h = Math.round(w * ART_ASPECT);
-    art[style] = [hueRotate(rasterise(angry, w, h), deg, sat), hueRotate(rasterise(dead, w, h), deg, sat)];
+    art[style] = [hueRotate(rasterise(angry, w, h), deg, sat, bright), hueRotate(rasterise(dead, w, h), deg, sat, bright)];
   }
   bgImgs[1] = water;
   bgImgs[2] = seabed;
+  bgImgs[3] = seacave;
   prerenderBackground();
 }
 
@@ -299,7 +333,7 @@ function toggleFullscreen() {
 }
 
 // ---- game state ---------------------------------------------------------------------------
-const state = { level: 1, player: null, enemies: [], spikes: [], bombs: 0, flying: [], booms: [], pickups: [],
+const state = { level: 1, player: null, enemies: [], spikes: [], bombs: 0, flying: [], booms: [], pickups: [], stalactites: [], shards: [],
                 over: null, overTime: 0 };
 
 function makeFish(x, y, size, radius, health) {
@@ -324,11 +358,21 @@ function startLevel(level = state.level) {
   state.flying = [];
   state.booms = [];
   state.pickups = [];
+  state.shards = [];
+  state.stalactites = LEVELS[level - 1].stalactites ? STALACTITE.xs.map((x, i) => ({
+    x, len: lerp(STALACTITE.len, (i * 0.37) % 1), w: lerp(STALACTITE.width, (i * 0.61) % 1),
+    mode: "hang", t: 0, drop: 0, vy: 0, grow: 1, hit: new Set(),
+  })) : [];
+  state.stalIn = 2.5;
   state.over = null;
 }
 
+const lerp = ([a, b], f) => a + (b - a) * f;
+const rand = ([a, b]) => a + (b - a) * Math.random();
+
 function makeEnemy(e, i = 0) {
   const stats = {
+    seer: [SEER.size, SEER.radius, SEER.health],
     boss: [BOSS.size, BOSS.radius, BOSS.health],
     mother: [MOTHER.size, MOTHER.radius, MOTHER.health],
     baby: [BABY.size, BABY.radius, BABY.health],
@@ -343,6 +387,9 @@ function makeEnemy(e, i = 0) {
   f.puff = -1;                        // time into a puff (-1 = not puffing)
   f.puffIn = 2.0 + i * 0.7;
   f.spawnIn = 3.0;                    // mother: time to the next small fish
+  f.phase = "swim";                   // darter: swim -> aim -> dart
+  f.phaseT = DARTER.swim * (0.5 + 0.25 * i);
+  f.cycle = -1.5;                     // seer: time into its attack (starts after a short wait)
   return f;
 }
 
@@ -384,6 +431,22 @@ function puffScale(e, grow, hold, shrink) {
   return 1 + (PUFF.scale - 1) * Math.max(0, 1 - (t - grow - hold) / shrink);
 }
 
+// The angle to fire a spike from fish e so that it meets the player, if the player keeps swimming the same way.
+function leadAngle(e, p) {
+  const a0 = Math.atan2(p.y - e.y, p.x - e.x);
+  const ox = e.x + Math.cos(a0) * (e.radius + 20), oy = e.y + Math.sin(a0) * (e.radius + 20); // where it starts
+  const [vx, vy] = p.move || [0, 0];
+  const rx = p.x - ox, ry = p.y - oy;
+  // |r + v t| = speed * t  ->  (v.v - s^2) t^2 + 2 (r.v) t + r.r = 0
+  const A = vx * vx + vy * vy - SPIKE.speed * SPIKE.speed, B = 2 * (rx * vx + ry * vy), C = rx * rx + ry * ry;
+  const disc = B * B - 4 * A * C;
+  if (disc < 0 || A === 0) return a0;
+  const ts = [(-B - Math.sqrt(disc)) / (2 * A), (-B + Math.sqrt(disc)) / (2 * A)].filter((t) => t > 0);
+  if (!ts.length) return a0;
+  const t = Math.min(...ts);
+  return Math.atan2(ry + vy * t, rx + vx * t);
+}
+
 function fireSpike(e, angle) {
   const ux = Math.cos(angle), uy = Math.sin(angle);
   state.spikes.push({ x: e.x + ux * (e.radius + 20), y: e.y + uy * (e.radius + 20), vx: ux * SPIKE.speed, vy: uy * SPIKE.speed });
@@ -407,12 +470,14 @@ function update(dt) {
       const d = DIRS[((Math.round(Math.atan2(target[1] - p.y, target[0] - p.x) / (Math.PI / 4)) % 8) + 8) % 8];
       dx = Math.round(d[0]); dy = Math.round(d[1]);
     }
+    p.move = [0, 0];
     if (!p.dead && (dx || dy)) {
       const l = Math.hypot(dx, dy);
       p.dir = [dx / l, dy / l];
       if (dx) p.flip = dx > 0;
       p.x += p.dir[0] * PLAYER.speed * dt;
       p.y += p.dir[1] * PLAYER.speed * dt;
+      p.move = [p.dir[0] * PLAYER.speed, p.dir[1] * PLAYER.speed];
     }
 
     // sword
@@ -457,6 +522,8 @@ function update(dt) {
     // which way to go
     if (FOLLOWERS.includes(e.style) && !p.dead) {
       turnTowards(e, dirIndexTo(e, p.x, p.y), dt);
+    } else if (e.style === "darter" && e.phase !== "swim") {
+      if (e.phase === "aim" && !p.dead) e.dirIndex = dirIndexTo(e, p.x, p.y); // face you, then dart that way
     } else if (e.style === "sniper" && !p.dead) {
       const d = Math.hypot(p.x - e.x, p.y - e.y);
       const towards = dirIndexTo(e, p.x, p.y);
@@ -474,8 +541,21 @@ function update(dt) {
     }
     e.dir = DIRS[e.dirIndex];
     if (Math.abs(e.dir[0]) > 0.01) e.flip = e.dir[0] > 0;
-    const speed = { boss: BOSS.speed, mother: MOTHER.speed, baby: BABY.speed, chase: ENEMY.chaseSpeed,
-                    sniper: SNIPER.speed }[e.style] ?? ENEMY.wanderSpeed;
+    let speed = { boss: BOSS.speed, mother: MOTHER.speed, baby: BABY.speed, chase: ENEMY.chaseSpeed,
+                  sniper: SNIPER.speed, darter: DARTER.speed, seer: SEER.speed }[e.style] ?? ENEMY.wanderSpeed;
+    if (e.style === "darter") {
+      e.phaseT -= dt;
+      if (e.phase === "aim") speed = 0;
+      if (e.phase === "dart") speed = DARTER.dartSpeed;
+      if (e.phaseT <= 0) {
+        if (e.phase === "swim") { e.phase = "aim"; e.phaseT = DARTER.aim; }
+        else if (e.phase === "aim") { e.phase = "dart"; e.phaseT = DARTER.dart; }
+        else { // end of the dart: a spike straight at you
+          if (!p.dead) fireSpike(e, Math.atan2(p.y - e.y, p.x - e.x));
+          e.phase = "swim"; e.phaseT = DARTER.swim;
+        }
+      }
+    }
     if (e.puff < 0) { // puffed-up fish stay still
       e.x += e.dir[0] * speed * dt;
       e.y += e.dir[1] * speed * dt;
@@ -501,7 +581,16 @@ function update(dt) {
       const sc = e.puff < 0 ? 1 : puffScale(e, PUFF.grow, PUFF.hold, PUFF.shrink);
       e.size = e.baseSize * sc;
       e.radius = e.baseRadius * sc;
-    } else {
+    } else if (e.style === "seer") {
+      const before = e.cycle;
+      e.cycle += dt;
+      const crossed = (t) => before < t && e.cycle >= t;
+      if (crossed(0) && !p.dead) fireSpike(e, leadAngle(e, p)); // at where you'll be
+      for (let k = 0; k < 8; k++) { // then 8, one after another, from the top going clockwise
+        if (crossed(SEER.ringAfter + k * SEER.ringGap)) fireSpike(e, -Math.PI / 2 + k * Math.PI / 4);
+      }
+      if (e.cycle > SEER.ringAfter + 8 * SEER.ringGap + SEER.rest) e.cycle = -1e-9;
+    } else if (e.style !== "darter") {
       e.shootIn -= dt;
       if (e.shootIn <= 0) {
         e.shootIn += e.style === "boss" ? BOSS.spikeEvery : e.style === "sniper" ? SNIPER.every : SPIKE.every;
@@ -577,6 +666,8 @@ function update(dt) {
     }
   }
   state.pickups = state.pickups.filter((h) => !h.gone && h.t < HEARTS.life);
+
+  updateStalactites(dt);
 
   // win / lose
   if (!state.over) {
@@ -676,6 +767,54 @@ function explode(x, y) {
       else turnAround(e);
     }
   }
+}
+
+function updateStalactites(dt) {
+  const st = state.stalactites;
+  if (!st.length) return;
+  const p = state.player;
+  state.stalIn -= dt;
+  if (state.stalIn <= 0 && !state.over) {
+    state.stalIn = rand(STALACTITE.every);
+    const ready = st.filter((s) => s.mode === "hang");
+    if (ready.length) Object.assign(ready[Math.floor(Math.random() * ready.length)], { mode: "shake", t: 0 });
+  }
+  for (const s of st) {
+    s.t += dt;
+    if (s.mode === "shake" && s.t > STALACTITE.shake) Object.assign(s, { mode: "fall", t: 0, vy: 0, hit: new Set() });
+    if (s.mode === "fall") {
+      s.vy += STALACTITE.gravity * dt;
+      s.drop += s.vy * dt;
+      // hits anything along its length (each fish once)
+      const top = STALACTITE.top + s.drop, tip = top + s.len;
+      for (const f of [p, ...state.enemies]) {
+        if (f.dead || s.hit.has(f)) continue;
+        const cy = Math.min(Math.max(f.y, top), tip);
+        if (Math.hypot(f.x - s.x, f.y - cy) > f.radius + s.w * 0.3) continue;
+        s.hit.add(f);
+        if (f === p) { if (p.hurt <= 0) hurtPlayer(); continue; }
+        f.health -= STALACTITE.damage;
+        f.flash = 0.3;
+        if (f.health <= 0) kill(f); else turnAround(f);
+      }
+      if (tip > STALACTITE.floor) { // shatters
+        for (let k = 0; k < 7; k++) {
+          const a = -Math.PI * (0.1 + 0.8 * Math.random());
+          const v = 250 + Math.random() * 300;
+          state.shards.push({ x: s.x, y: STALACTITE.floor, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, spin: Math.random() * 6 });
+        }
+        Object.assign(s, { mode: "regrow", t: 0, drop: 0, vy: 0, grow: 0 });
+      }
+    }
+    if (s.mode === "regrow") {
+      s.grow = Math.min(1, s.t / STALACTITE.regrow);
+      if (s.grow >= 1) Object.assign(s, { mode: "hang", t: 0 });
+    }
+  }
+  for (const sh of state.shards) {
+    sh.t += dt; sh.vy += 1400 * dt; sh.x += sh.vx * dt; sh.y += sh.vy * dt;
+  }
+  state.shards = state.shards.filter((sh) => sh.t < 0.7);
 }
 
 function hurtPlayer() {
@@ -794,6 +933,38 @@ function drawBombShape() {
   const star = [[20, -58], [24, -50], [33, -49], [26, -43], [28, -34], [20, -39], [12, -34], [14, -43], [7, -49], [16, -50]];
   star.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
   ctx.closePath(); ctx.fillStyle = "#ffd54a"; ctx.fill(); ctx.lineWidth = 3; ctx.stroke();
+}
+
+function drawStalactite(s) {
+  const len = s.len * (s.mode === "regrow" ? s.grow : 1);
+  if (len < 4) return;
+  const shake = s.mode === "shake" ? Math.sin(s.t * 70) * 5 * Math.min(1, s.t / 0.3) : 0;
+  const x = s.x + shake, top = STALACTITE.top - 30 + s.drop, tip = STALACTITE.top + s.drop + len, hw = s.w / 2;
+  ctx.save();
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(x - hw, top);
+  ctx.bezierCurveTo(x - hw, top + len * 0.45, x - hw * 0.25, tip - len * 0.25, x, tip);
+  ctx.bezierCurveTo(x + hw * 0.3, tip - len * 0.3, x + hw, top + len * 0.4, x + hw, top);
+  ctx.closePath();
+  ctx.fillStyle = "#6b6487"; ctx.fill();
+  ctx.strokeStyle = INK; ctx.lineWidth = 7; ctx.stroke();
+  // a light streak down one side
+  ctx.beginPath();
+  ctx.moveTo(x - hw * 0.45, top + 30);
+  ctx.quadraticCurveTo(x - hw * 0.4, top + len * 0.5, x - hw * 0.12, tip - len * 0.22);
+  ctx.strokeStyle = "rgba(255,255,255,0.3)"; ctx.lineWidth = 6; ctx.lineCap = "round"; ctx.stroke();
+  ctx.restore();
+}
+
+function drawShard(sh) {
+  ctx.save();
+  ctx.translate(sh.x, sh.y); ctx.rotate(sh.spin + sh.t * 10);
+  ctx.globalAlpha = Math.max(0, 1 - sh.t / 0.7);
+  ctx.beginPath(); ctx.moveTo(-12, -8); ctx.lineTo(14, -4); ctx.lineTo(0, 12); ctx.closePath();
+  ctx.fillStyle = "#6b6487"; ctx.fill();
+  ctx.strokeStyle = INK; ctx.lineWidth = 4; ctx.lineJoin = "round"; ctx.stroke();
+  ctx.restore();
 }
 
 function drawBoom(bm) {
@@ -931,6 +1102,8 @@ function draw() {
 
   const p = state.player;
   const sprites = (e) => art[e.style] || [art.angry, art.dead];
+  for (const s of state.stalactites) drawStalactite(s);
+  for (const sh of state.shards) drawShard(sh);
   for (const h of state.pickups) drawPickup(h);
   for (const e of state.enemies) if (e.dead) drawFish(e, ...sprites(e)); // dead ones behind
   for (const sp of state.spikes) drawSpike(sp);
@@ -982,4 +1155,4 @@ loadArt().catch((err) => {
 requestAnimationFrame(frame);
 
 // Hook for automated tests (tests/game_test.html drives the game step by step).
-window.pufferfish = { setControls: (m) => { controls = m; }, showTouch: () => { touchUI = true; }, COLOURS, state, update, draw, keys, art, startLevel, LEVELS, HEARTS, FOLLOW_TURN, PUFF, MOTHER, DIRS, press: () => { jabPressed = true; }, W, H };
+window.pufferfish = { STALACTITE, DARTER, SEER, SPIKE, setControls: (m) => { controls = m; }, showTouch: () => { touchUI = true; }, COLOURS, state, update, draw, keys, art, startLevel, LEVELS, HEARTS, FOLLOW_TURN, PUFF, MOTHER, DIRS, press: () => { jabPressed = true; }, W, H };

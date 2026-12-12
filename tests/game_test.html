@@ -22,7 +22,7 @@ function run() {
   if (!g.art.fish) return setTimeout(run, 50);
   g.HEARTS.dropChance = 0; // no random heart drops, except in the hearts test
   // 0. levels: enemy counts and how many follow you (world 2 has more followers)
-  const want = [[2, 0], [3, 1], [4, 2], [1, 0], [3, 1], [4, 2], [5, 3], [1, 0]];
+  const want = [[2, 0], [3, 1], [4, 2], [1, 0], [3, 1], [4, 2], [5, 3], [1, 0], [3, 1], [4, 1], [5, 2], [1, 0]];
   want.forEach(([n, chasers], i) => {
     g.startLevel(i + 1);
     const c = g.state.enemies.filter((e) => e.style === "chase").length;
@@ -280,6 +280,84 @@ function run() {
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
   window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter" }));
   ok(g.state.level === 5 && g.LEVELS[4].world === 2, `after the world 1 boss comes world 2 (level ${g.state.level})`);
+
+  // 13. world 3, sea caves: stalactites shake, fall, hurt what they hit, shatter and grow back
+  ok([1, 4, 5, 8].every((l) => { g.startLevel(l); return g.state.stalactites.length === 0; }), `no stalactites in worlds 1 and 2`);
+  g.startLevel(9);
+  ok(g.state.stalactites.length === 7, `world 3 has stalactites (${g.state.stalactites.length})`);
+  g.state.stalIn = 999;
+  g.state.enemies.forEach((o) => { o.shootIn = 999; o.phaseT = 999; o.turnIn = 999; o.x = 1450; o.y = 1000; o.dirIndex = 0; });
+  const st = g.state.stalactites[3], ps3 = g.state.player;
+  ps3.x = st.x; ps3.y = 700; ps3.hurt = 0;
+  st.mode = "shake"; st.t = 0;
+  step(0.5);
+  ok(st.mode === "shake" && st.drop === 0, `a stalactite shakes before it falls`);
+  step(1.5);
+  ok(ps3.health === 2, `a falling stalactite hurts you (health ${ps3.health})`);
+  ok(st.mode === "regrow" && g.state.shards.length > 0, `it shatters on the floor (${st.mode})`);
+  step(5.2);
+  ok(st.mode === "hang", `and grows back`);
+  const vic3 = g.state.enemies.find((o) => o.style === "wander");
+  ps3.x = 200; ps3.y = 1000;
+  vic3.x = st.x; vic3.y = 650; vic3.vx = vic3.vy = 0; vic3.phaseT = 999;
+  const hv = vic3.health; st.mode = "shake"; st.t = 0;
+  step(1.6);
+  ok(vic3.health === hv - 1, `it hurts enemies too (health ${hv} -> ${vic3.health})`);
+  g.state.stalIn = 0.01;
+  step(0.1);
+  ok(g.state.stalactites.some((s) => s.mode === "shake"), `stalactites start shaking by themselves`);
+
+  // 14. darters swim for 2 s, stop and face you, dart at you, then fire a spike at you
+  g.startLevel(9);
+  g.state.stalactites = [];
+  const dt3 = g.state.enemies.find((o) => o.style === "darter");
+  g.state.enemies.filter((o) => o !== dt3).forEach((o) => { o.x = 1450; o.y = 150; o.shootIn = 999; o.turnIn = 999; });
+  const pd = g.state.player; pd.x = 400; pd.y = 600; pd.hurt = 999;
+  dt3.x = 1100; dt3.y = 600; dt3.phase = "swim"; dt3.phaseT = 2.0; g.state.spikes = [];
+  let speeds = [], phases = [], fired = null, tt3 = 0;
+  for (let k = 0; k < 200 && !fired; k++) {
+    const [x0, y0] = [dt3.x, dt3.y];
+    g.update(1 / 60); tt3 += 1 / 60;
+    speeds.push(Math.hypot(dt3.x - x0, dt3.y - y0) * 60); phases.push(dt3.phase);
+    if (g.state.spikes.length) fired = { t: tt3, sp: g.state.spikes[0] };
+  }
+  const swimEnd = phases.indexOf("aim") / 60;
+  ok(Math.abs(swimEnd - 2.0) < 0.05, `darter swims for 2 s (${swimEnd.toFixed(2)} s)`);
+  ok(Math.max(...speeds.filter((_, i) => phases[i] === "dart")) > 600, `then darts fast (${Math.max(...speeds).toFixed(0)} px/s)`);
+  ok(dt3.x < 1000, `towards you (x ${dt3.x.toFixed(0)}, was 1100)`);
+  const aim3 = fired && Math.abs(Math.atan2(fired.sp.vy, fired.sp.vx) - Math.atan2(pd.y - dt3.y, pd.x - dt3.x));
+  ok(fired && aim3 < 0.05, `and fires a spike at you (${fired ? fired.t.toFixed(2) + " s, off by " + aim3.toFixed(3) + " rad" : "none"})`);
+
+  // 15. the cave boss: a spike at where you'll be, then 1 s later 8 spikes from the top, clockwise
+  g.startLevel(12);
+  g.state.stalactites = [];
+  const se = g.state.enemies[0];
+  ok(se.style === "seer" && se.health === 12 && g.state.bombs === 3, `level 3-4 is the cave boss: health ${se.health}, ${g.state.bombs} bombs`);
+  const pc = g.state.player; pc.x = 250; pc.y = 950; pc.hurt = 999;
+  se.x = 1150; se.y = 380; se.cycle = -0.05; g.state.spikes = [];
+  g.keys.add("ArrowRight");
+  let lead = null, best = 1e9;
+  for (let k = 0; k < 150; k++) {
+    g.update(1 / 60);
+    if (!lead && g.state.spikes.length) lead = g.state.spikes[0];
+    if (lead) best = Math.min(best, Math.hypot(lead.x - pc.x, lead.y - pc.y));
+  }
+  g.keys.delete("ArrowRight");
+  ok(lead && best < pc.radius, `the first spike meets you if you keep swimming (closest ${best.toFixed(0)} px)`);
+  g.startLevel(12);
+  g.state.stalactites = [];
+  const se2 = g.state.enemies[0]; g.state.player.hurt = 999;
+  se2.cycle = 0.5; g.state.spikes = [];
+  const ring = []; let tr = 0;
+  for (let k = 0; k < 90; k++) {
+    const n0 = g.state.spikes.length;
+    g.update(1 / 60); tr += 1 / 60;
+    for (const sp of g.state.spikes.slice(n0)) ring.push([tr, Math.atan2(sp.vy, sp.vx)]);
+  }
+  const degs = ring.map(([, a]) => Math.round(((a * 180 / Math.PI) + 360) % 360));
+  ok(ring.length === 8 && degs.join() === "270,315,0,45,90,135,180,225", `then 8 spikes, top first, clockwise (${degs.join(", ")})`);
+  const gaps3 = ring.slice(1).map(([t], i) => t - ring[i][0]);
+  ok(Math.abs(ring[0][0] - 0.5) < 0.03 && gaps3.every((d) => d > 0.05 && d < 0.13), `1 s after the first spike, a little apart (${gaps3.map((d) => d.toFixed(2)).join(", ")})`);
 
   // leave a boss-level frame on screen for a visual check
   g.startLevel(8);

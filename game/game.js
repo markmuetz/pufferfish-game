@@ -295,7 +295,15 @@ const pad = { id: null, dx: 0, dy: 0 };   // the finger on the joypad, as an off
 const pressed = { sword: 0, bomb: 0 };     // button flash after a press (s)
 // Show the touch controls from the start on touch screens (an iPad reports touch points; a Mac doesn't), and on
 // any device once its screen has been touched.
-let touchUI = navigator.maxTouchPoints > 0 || matchMedia("(pointer: coarse)").matches;
+// Android tablets in "desktop site" mode can hide some of these, so several are checked; #touch in the address
+// forces them on.
+const looksTouch = () =>
+  navigator.maxTouchPoints > 0 || "ontouchstart" in window ||
+  matchMedia("(pointer: coarse)").matches || matchMedia("(any-pointer: coarse)").matches ||
+  /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || /[#&?]touch\b/.test(location.href);
+let touchUI = looksTouch();
+// Any touch anywhere on the page also switches them on (the canvas sees pointer events; this catches the rest).
+window.addEventListener("touchstart", () => { touchUI = true; }, { passive: true, capture: true });
 const inside = (x, y, b, r = b.r) => Math.hypot(x - b.x, y - b.y) < r;
 
 function toArena(e) {
@@ -305,7 +313,7 @@ function toArena(e) {
 
 canvas.addEventListener("pointerdown", (e) => {
   e.preventDefault();
-  if (e.pointerType === "touch") touchUI = true;
+  if (e.pointerType === "touch" || e.pointerType === "pen") touchUI = true;
   if (state.screen === "title") { startGame(); return; } // a tap anywhere (or on Play) starts
   if (state.over) {
     if (!canAdvance()) return;

@@ -138,7 +138,8 @@ movement, or should there be up/down poses?
   and gives a heart back if you swim over it while missing one.
 - Touch (iPad), decided 2026-12-12: a joypad bottom left (8 directions; the knob follows your thumb), a sword button
   bottom right (jabs the way the fish faces), and a bomb button to its left on boss levels. Several fingers at once,
-  so you can swim and jab together. The controls show from the start on touch screens (`navigator.maxTouchPoints`),
+  so you can swim and jab together. The controls show from the start on touch screens (touch points, touch events, a coarse pointer,
+  or an Android/phone browser; `#touch` in the address forces them),
   and on any device once its screen is touched. `tests/touch_device.html` pretends to be an iPad to check this.
 - `game/index.html` loads `game.js?v=<time>`, so an update is picked up straight away (Pages lets browsers cache
   files for 10 minutes).

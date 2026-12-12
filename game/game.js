@@ -17,7 +17,7 @@ const SWORD = { rest: 34, jab: 95, out: 0.07, hold: 0.06, back: 0.12, cooldown: 
 const KNOCKBACK = 520;       // speed given to a fish hit by the sword (px/s), decays quickly
 const FLOAT_SPEED = 110;     // dead fish rise at this speed (px/s)
 const HURT_TIME = 1.0;       // player can't be hurt again for this long after a hit (s)
-const BOSS = { size: 360, radius: 118, health: 12, speed: 85, spikeEvery: 2.0, spread: 0.35, knockback: 0.3 };
+const BOSS = { size: 360, radius: 118, health: 11, speed: 85, spikeEvery: 2.0, spread: 0.35, knockback: 0.3 };
 const BOMB = { count: 3, speed: 560, range: 750, blast: 170, damage: 3 };
 const TOUCH = { tapTime: 0.25, tapMove: 25, holdTime: 0.15 }; // a tap is short and still; a hold steers
 const FOLLOW_TURN = 0.1;     // followers turn one step (45 degrees) at a time, this many seconds per step
@@ -36,7 +36,13 @@ const STALACTITE = { xs: [230, 440, 660, 880, 1100, 1320, 1490], top: 52, len: [
 const DARTER = { swim: 2.0, aim: 0.3, dart: 0.4, dartSpeed: 700, speed: 140 };
 // World 3 boss: fires a spike at where you'll be (from the way you're swimming), then 1 s later 8 spikes, one
 // after another, starting at the top and going clockwise. Then a rest, and again.
-const SEER = { size: 400, radius: 130, health: 12, speed: 75, ringAfter: 1.0, ringGap: 0.09, rest: 1.6 };
+const SEER = { size: 400, radius: 130, health: 13, speed: 75, ringAfter: 1.0, ringGap: 0.09, rest: 1.6 };
+// Beating a boss gives you an extra heart for the rest of the game: a big heart appears with lines round it,
+// then flies up to the hearts in the top bar. Times in seconds.
+const REWARD = { pop: 0.45, shine: 1.3, fly: 0.7, size: 3.2 };
+const REWARD_DONE = REWARD.shine + REWARD.fly + 0.25; // the "World complete" message waits for this
+// Hearts you have at the start of a level: 3, plus 1 for each boss before it.
+const heartsAt = (level) => PLAYER.health + LEVELS.slice(0, level - 1).filter((l) => l.enemies.some((e) => BOSS_STYLES.includes(e.style))).length;
 // Hearts dropped by killed fish (not bosses): picked up by swimming over them, up to the maximum.
 const HEARTS = { dropChance: 0.25, life: 8, blink: 2 };
 
@@ -230,7 +236,7 @@ window.addEventListener("keydown", (e) => {
   if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) e.preventDefault();
   if (e.key === " " && !e.repeat) jabPressed = true;
   if ((e.key === "b" || e.key === "B") && !e.repeat) bombPressed = true;
-  if (e.key === "Enter" && state.over) advance();
+  if (e.key === "Enter" && canAdvance()) advance();
   if ((e.key === "f" || e.key === "F") && !e.repeat) toggleFullscreen();
   keys.add(e.key);
 });
@@ -239,9 +245,12 @@ window.addEventListener("blur", () => keys.clear());
 
 // After a win, the next level (back to level 1 after the last); after a loss, the same level again.
 function advance() {
+  if (state.over === "win" && state.level >= LEVELS.length) state.maxHealth = PLAYER.health; // a new game
   if (state.over === "win") startLevel(state.level % LEVELS.length + 1);
   else startLevel(state.level);
 }
+// Wait for the message (after any heart animation) before going on.
+const canAdvance = () => state.over && state.overTime > state.msgDelay + 0.6;
 
 // Touch controls, two schemes (the old one kept behind a flag: add ?controls=tap or #controls=tap to the address):
 //   "joypad" (default): a joypad bottom left to swim, a sword button bottom right, and the bomb button to its left
@@ -268,7 +277,7 @@ function toArena(e) {
 canvas.addEventListener("pointerdown", (e) => {
   e.preventDefault();
   if (e.pointerType === "touch") touchUI = true;
-  if (state.over) { if (state.overTime > 0.6) advance(); return; }
+  if (state.over) { if (canAdvance()) advance(); return; }
   const [x, y] = toArena(e);
   if (controls === "joypad") {
     if (inside(x, y, SWORD_BUTTON, SWORD_BUTTON.r * 1.25)) { jabPressed = true; pressed.sword = 0.15; return; }
@@ -334,7 +343,7 @@ function toggleFullscreen() {
 
 // ---- game state ---------------------------------------------------------------------------
 const state = { level: 1, player: null, enemies: [], spikes: [], bombs: 0, flying: [], booms: [], pickups: [], stalactites: [], shards: [],
-                over: null, overTime: 0 };
+                over: null, overTime: 0, maxHealth: PLAYER.health, reward: null, msgDelay: 0 };
 
 function makeFish(x, y, size, radius, health) {
   return {
@@ -348,7 +357,7 @@ function makeFish(x, y, size, radius, health) {
 
 function startLevel(level = state.level) {
   state.level = level;
-  state.player = makeFish(W / 2, H / 2 + 150, PLAYER.size, PLAYER.radius, PLAYER.health);
+  state.player = makeFish(W / 2, H / 2 + 150, PLAYER.size, PLAYER.radius, state.maxHealth);
   state.player.dir = [1, 0]; state.player.flip = true;
   state.player.sword = { t: -1, hit: new Set(), cooldown: 0 };
   state.player.hurt = 0;
@@ -359,6 +368,8 @@ function startLevel(level = state.level) {
   state.booms = [];
   state.pickups = [];
   state.shards = [];
+  state.reward = null;
+  state.msgDelay = 0;
   state.stalactites = LEVELS[level - 1].stalactites ? STALACTITE.xs.map((x, i) => ({
     x, len: lerp(STALACTITE.len, (i * 0.37) % 1), w: lerp(STALACTITE.width, (i * 0.61) % 1),
     mode: "hang", t: 0, drop: 0, vy: 0, grow: 1, hit: new Set(),
@@ -660,7 +671,7 @@ function update(dt) {
   // hearts: bob in place, picked up by swimming over them (if a heart is missing), gone after a while
   for (const h of state.pickups) {
     h.t += dt;
-    if (!p.dead && p.health < PLAYER.health && Math.hypot(h.x - p.x, h.y - p.y) < p.radius + 28) {
+    if (!p.dead && p.health < state.maxHealth && Math.hypot(h.x - p.x, h.y - p.y) < p.radius + 28) {
       p.health += 1;
       h.gone = true;
     }
@@ -672,9 +683,21 @@ function update(dt) {
   // win / lose
   if (!state.over) {
     if (p.dead) { state.over = "lose"; state.overTime = 0; }
-    else if (state.enemies.every((e) => e.dead)) { state.over = "win"; state.overTime = 0; }
+    else if (state.enemies.every((e) => e.dead)) {
+      state.over = "win"; state.overTime = 0;
+      if (isBossLevel(state.level)) { state.reward = { t: 0, given: false }; state.msgDelay = REWARD_DONE; }
+    }
   } else {
     state.overTime += dt;
+    const rw = state.reward;
+    if (rw) {
+      rw.t += dt;
+      if (!rw.given && rw.t >= REWARD.shine + REWARD.fly) { // arrives in the heart bar
+        rw.given = true;
+        state.maxHealth += 1;
+        p.health = state.maxHealth;
+      }
+    }
   }
 }
 
@@ -895,15 +918,20 @@ function drawHud() {
   ctx.save();
   ctx.translate(40, 40);
   ctx.globalAlpha = 0.45; ctx.fillStyle = "#10262d";
-  roundRect(0, 0, isBossLevel(state.level) ? 470 + 3 * 60 : 470, 86, 24); ctx.fill();
+  const n = state.maxHealth;
+  const bombX = 276 + (n + (state.reward && !state.reward.given ? 1 : 0)) * 70 + 8; // room for a heart on its way
+  roundRect(0, 0, (isBossLevel(state.level) ? bombX + 3 * 58 - 10 : bombX - 34) + 10, 86, 24); ctx.fill();
   ctx.globalAlpha = 1;
   ctx.fillStyle = "white";
   ctx.font = 'bold 40px "Arial Rounded MT Bold", "Helvetica Neue", sans-serif';
   ctx.fillText(`Level ${levelName(state.level)}`, 26, 58);
-  for (let i = 0; i < PLAYER.health; i++) {
+  for (let i = 0; i < n; i++) {
     ctx.save();
     ctx.translate(276 + i * 70, 47);
-    ctx.scale(0.85, 0.85);
+    // the new heart bounces as it lands
+    const rw = state.reward, land = rw && rw.given && i === n - 1 ? rw.t - REWARD.shine - REWARD.fly : 9;
+    const bounce = land < 0.35 ? 1 + 0.45 * Math.sin(land / 0.35 * Math.PI) : 1;
+    ctx.scale(0.85 * bounce, 0.85 * bounce);
     if (i >= p.health) ctx.globalAlpha = 0.3;
     drawHeartShape();
     ctx.restore();
@@ -911,7 +939,7 @@ function drawHud() {
   if (isBossLevel(state.level)) {
     for (let i = 0; i < BOMB.count; i++) {
       ctx.save();
-      ctx.translate(494 + i * 58, 50);
+      ctx.translate(bombX + i * 58, 50);
       ctx.scale(0.62, 0.62);
       if (i >= state.bombs) ctx.globalAlpha = 0.3;
       drawBombShape();
@@ -1079,9 +1107,60 @@ function drawPickup(h) {
   ctx.restore();
 }
 
-function drawMessage(title, sub) {
+// Lines radiating from a point, like the motion lines round the sword. f (0-1) pushes them outwards.
+function drawRays(r0, len, f, n, alpha) {
   ctx.save();
-  ctx.globalAlpha = Math.min(1, state.overTime * 2);
+  ctx.strokeStyle = `rgba(255,255,255,${alpha})`; ctx.lineCap = "round";
+  for (let k = 0; k < n; k++) {
+    const a = k * 2 * Math.PI / n + (k % 2 ? Math.PI / n * 0.3 : 0);
+    const r1 = r0 + f * 40 + (k % 2 ? 18 : 0), r2 = r1 + len * (k % 2 ? 0.6 : 1);
+    ctx.lineWidth = k % 2 ? 6 : 9;
+    ctx.beginPath(); ctx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1); ctx.lineTo(Math.cos(a) * r2, Math.sin(a) * r2); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// The extra heart for beating a boss: pops up in the middle with lines round it, then flies to the heart bar.
+function drawReward() {
+  const rw = state.reward;
+  if (!rw) return;
+  const t = rw.t;
+  const slotX = 40 + 276 + state.maxHealth * 70 - (rw.given ? 70 : 0), slotY = 40 + 47;
+  if (rw.given) { // a little burst where it landed
+    const f = (t - REWARD.shine - REWARD.fly) / 0.4;
+    if (f < 1) { ctx.save(); ctx.translate(slotX, slotY); drawRays(34, 22, f, 10, 1 - f); ctx.restore(); }
+    return;
+  }
+  const cx = W / 2, cy = H / 2 - 40;
+  let x = cx, y = cy, sc;
+  if (t < REWARD.pop) { // springs up, overshooting a little
+    const f = t / REWARD.pop;
+    sc = REWARD.size * (1 - Math.cos(f * Math.PI * 1.25) * Math.exp(-4 * f) * (1 - f) - (1 - f) ** 3);
+  } else sc = REWARD.size * (1 + 0.06 * Math.sin((t - REWARD.pop) * 9)); // gentle pulse
+  if (t > REWARD.shine) { // flies up to its place, shrinking
+    const f = Math.min(1, (t - REWARD.shine) / REWARD.fly), e = f * f * (3 - 2 * f);
+    x = cx + (slotX - cx) * e;
+    y = cy + (slotY - cy) * e - Math.sin(f * Math.PI) * 120;
+    sc = REWARD.size + (0.85 - REWARD.size) * e;
+  }
+  ctx.save();
+  ctx.translate(x, y);
+  if (t < REWARD.shine) {
+    const g = Math.min(1, t / REWARD.pop);
+    ctx.beginPath(); ctx.arc(0, 0, 170 * g, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(255,255,255,0.18)"; ctx.fill();
+    drawRays(150 * g, 70, (t * 1.6) % 1, 14, 0.9 * g);
+  }
+  ctx.scale(Math.max(0.01, sc), Math.max(0.01, sc));
+  drawHeartShape();
+  ctx.restore();
+}
+
+function drawMessage(title, sub) {
+  const alpha = Math.min(1, (state.overTime - state.msgDelay) * 2);
+  if (alpha <= 0) return; // (a negative globalAlpha would be ignored, not hide it)
+  ctx.save();
+  ctx.globalAlpha = alpha;
   ctx.fillStyle = "rgba(16,38,45,0.55)";
   roundRect(W / 2 - 420, H / 2 - 130, 840, 240, 40); ctx.fill();
   ctx.fillStyle = "white"; ctx.textAlign = "center";
@@ -1126,18 +1205,20 @@ function draw() {
   if (state.over === "win") {
     const next = state.level + 1;
     if (state.level >= LEVELS.length) drawMessage("You won!", `${go} to play again`);
-    else if (worldOf(next) !== worldOf(state.level)) drawMessage(`World ${worldOf(state.level)} complete!`, `${go} for world ${worldOf(next)}`);
+    else if (worldOf(next) !== worldOf(state.level)) drawMessage(`World ${worldOf(state.level)} complete!`, `+1 heart! ${go} for world ${worldOf(next)}`);
     else drawMessage("Level complete!", isBossLevel(next) ? `${go} to fight the boss!` : `${go} for level ${levelName(next)}`);
   }
   if (state.over === "lose") drawMessage("Oh no!", `${go} to try again`);
+  drawReward(); // on top of everything
 }
 
 // ---- main loop ----------------------------------------------------------------------------
 let last = performance.now();
+let paused = false; // the tests stop the game running by itself
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
-  if (art.fish) update(dt);
+  if (art.fish && !paused) update(dt);
   draw();
   requestAnimationFrame(frame);
 }
@@ -1145,7 +1226,9 @@ function frame(now) {
 resize();
 // Start on a given level with e.g. game/#level=5 (handy for trying out world 2).
 const startAt = Number((location.hash.match(/level=(\d+)/) || [])[1]);
-startLevel(startAt >= 1 && startAt <= LEVELS.length ? startAt : 1);
+const firstLevel = startAt >= 1 && startAt <= LEVELS.length ? startAt : 1;
+state.maxHealth = heartsAt(firstLevel); // e.g. world 3 with 5 hearts
+startLevel(firstLevel);
 loadArt().catch((err) => {
   console.error(err);
   document.body.insertAdjacentHTML("beforeend",
@@ -1155,4 +1238,4 @@ loadArt().catch((err) => {
 requestAnimationFrame(frame);
 
 // Hook for automated tests (tests/game_test.html drives the game step by step).
-window.pufferfish = { STALACTITE, DARTER, SEER, SPIKE, setControls: (m) => { controls = m; }, showTouch: () => { touchUI = true; }, COLOURS, state, update, draw, keys, art, startLevel, LEVELS, HEARTS, FOLLOW_TURN, PUFF, MOTHER, DIRS, press: () => { jabPressed = true; }, W, H };
+window.pufferfish = { pause: () => { paused = true; }, heartsAt, REWARD, REWARD_DONE, STALACTITE, DARTER, SEER, SPIKE, setControls: (m) => { controls = m; }, showTouch: () => { touchUI = true; }, COLOURS, state, update, draw, keys, art, startLevel, LEVELS, HEARTS, FOLLOW_TURN, PUFF, MOTHER, DIRS, press: () => { jabPressed = true; }, W, H };

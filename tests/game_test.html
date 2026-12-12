@@ -20,6 +20,7 @@ function overlaps() {
 }
 function run() {
   if (!g.art.fish) return setTimeout(run, 50);
+  g.pause(); // only the test moves the game on
   g.HEARTS.dropChance = 0; // no random heart drops, except in the hearts test
   // 0. levels: enemy counts and how many follow you (world 2 has more followers)
   const want = [[2, 0], [3, 1], [4, 2], [1, 0], [3, 1], [4, 2], [5, 3], [1, 0], [3, 1], [4, 1], [5, 2], [1, 0]];
@@ -90,14 +91,15 @@ function run() {
   g.state.enemies.forEach((o) => { o.dead = true; });
   step(0.1);
   ok(g.state.over === "win", `clearing level 1 wins it`);
+  step(0.6);
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
   window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter" }));
   ok(g.state.level === 2 && !g.state.over && g.state.enemies.length === 3, `Enter after a win starts level 2`);
 
-  // 5. boss level: one big boss with 12 health, 3 bombs; sword does 1, bombs do 3; fires 3 spikes at once
+  // 5. boss level: one big boss with 11 health, 3 bombs; sword does 1, bombs do 3; fires 3 spikes at once
   g.startLevel(4);
   const boss = g.state.enemies[0];
-  ok(g.state.enemies.length === 1 && boss.style === "boss" && boss.health === 12 && g.state.bombs === 3,
+  ok(g.state.enemies.length === 1 && boss.style === "boss" && boss.health === 11 && g.state.bombs === 3,
      `level 4 is the boss: 1 enemy, health ${boss.health}, ${g.state.bombs} bombs`);
   ok(boss.radius > 2 * g.state.player.radius * 0.9, `boss is much bigger than a fish (radius ${boss.radius})`);
   boss.shootIn = 999;
@@ -106,7 +108,7 @@ function run() {
   boss.x = 500 + pb.radius + boss.radius + 40; boss.y = 600; boss.vx = boss.vy = 0;
   const bx0 = boss.x;
   g.press(); g.update(1 / 60); g.update(1 / 60);
-  ok(boss.health === 11, `sword takes 1 off the boss (health ${boss.health})`);
+  ok(boss.health === 10, `sword takes 1 off the boss (health ${boss.health})`);
   step(0.1);
   ok(boss.x - bx0 < 30, `boss is pushed back less than a fish (${(boss.x - bx0).toFixed(0)} px)`);
   step(0.5);
@@ -114,7 +116,7 @@ function run() {
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "b" }));
   window.dispatchEvent(new KeyboardEvent("keyup", { key: "b" }));
   step(1.5);
-  ok(g.state.bombs === 2 && boss.health === 8, `a bomb (B) hits the boss for 3 (bombs ${g.state.bombs}, health ${boss.health})`);
+  ok(g.state.bombs === 2 && boss.health === 7, `a bomb (B) hits the boss for 3 (bombs ${g.state.bombs}, health ${boss.health})`);
   g.state.spikes = []; boss.shootIn = 0.001; g.update(1 / 60);
   ok(g.state.spikes.length === 3, `boss fires 3 spikes at once (${g.state.spikes.length})`);
   ok(g.LEVELS.slice(0, 3).every((l, i) => { g.startLevel(i + 1); return g.state.bombs === 0; }), `no bombs on levels 1-3`);
@@ -276,10 +278,11 @@ function run() {
   // 12. beating the world 1 boss goes on to world 2
   g.startLevel(4);
   g.state.enemies.forEach((o) => { o.dead = true; });
-  step(0.1);
+  step(g.REWARD_DONE + 0.7);
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
   window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter" }));
   ok(g.state.level === 5 && g.LEVELS[4].world === 2, `after the world 1 boss comes world 2 (level ${g.state.level})`);
+  g.state.maxHealth = 3;
 
   // 13. world 3, sea caves: stalactites shake, fall, hurt what they hit, shatter and grow back
   ok([1, 4, 5, 8].every((l) => { g.startLevel(l); return g.state.stalactites.length === 0; }), `no stalactites in worlds 1 and 2`);
@@ -332,7 +335,7 @@ function run() {
   g.startLevel(12);
   g.state.stalactites = [];
   const se = g.state.enemies[0];
-  ok(se.style === "seer" && se.health === 12 && g.state.bombs === 3, `level 3-4 is the cave boss: health ${se.health}, ${g.state.bombs} bombs`);
+  ok(se.style === "seer" && se.health === 13 && g.state.bombs === 3, `level 3-4 is the cave boss: health ${se.health}, ${g.state.bombs} bombs`);
   const pc = g.state.player; pc.x = 250; pc.y = 950; pc.hurt = 999;
   se.x = 1150; se.y = 380; se.cycle = -0.05; g.state.spikes = [];
   g.keys.add("ArrowRight");
@@ -359,13 +362,53 @@ function run() {
   const gaps3 = ring.slice(1).map(([t], i) => t - ring[i][0]);
   ok(Math.abs(ring[0][0] - 0.5) < 0.03 && gaps3.every((d) => d > 0.05 && d < 0.13), `1 s after the first spike, a little apart (${gaps3.map((d) => d.toFixed(2)).join(", ")})`);
 
-  // leave a boss-level frame on screen for a visual check
+  // 16. an extra heart after each boss; bosses have 11, 12, 13 health
+  const enter = () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" })); window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter" })); };
+  const bossHealth = [4, 8, 12].map((l) => { g.startLevel(l); return g.state.enemies[0].health; });
+  ok(bossHealth.join() === "11,12,13", `bosses get harder: ${bossHealth.join(", ")} health`);
+  ok([1, 4, 5, 8, 9, 12].map(g.heartsAt).join() === "3,3,4,4,5,5", `hearts at the start of 1-1, 1-4, 2-1, 2-4, 3-1, 3-4: ${[1, 4, 5, 8, 9, 12].map(g.heartsAt).join(", ")}`);
+  g.state.maxHealth = 3;
+  g.startLevel(4);
+  g.state.player.health = 1;
+  g.state.enemies.forEach((o) => { o.dead = true; });
+  step(0.8);
+  ok(g.state.reward && g.state.maxHealth === 3, `beating a boss starts the heart animation`);
+  enter();
+  ok(g.state.level === 4, `Enter waits for the animation`);
+  step(g.REWARD.shine + g.REWARD.fly - 0.8 + 0.05);
+  ok(g.state.maxHealth === 4 && g.state.player.health === 4, `the heart arrives: 4 hearts, all full (${g.state.player.health}/${g.state.maxHealth})`);
+  step(1);
+  enter();
+  ok(g.state.level === 5 && g.state.player.health === 4, `world 2 starts with 4 hearts (${g.state.player.health})`);
+  g.state.player.dead = true; g.state.player.health = 0; step(1); enter();
+  ok(g.state.level === 5 && g.state.player.health === 4, `trying again keeps the extra heart (${g.state.player.health})`);
+  g.state.maxHealth = 5;
+  g.startLevel(12);
+  g.state.enemies.forEach((o) => { o.dead = true; });
+  step(g.REWARD_DONE + 0.7);
+  ok(g.state.maxHealth === 6, `the last boss gives a sixth heart (${g.state.maxHealth})`);
+  enter();
+  ok(g.state.level === 1 && g.state.player.health === 3, `a new game starts with 3 hearts again (${g.state.player.health})`);
+
+  // leave a frame with the heart animation on screen for a visual check
+  g.state.maxHealth = 4;
   g.startLevel(8);
-  g.showTouch(); // with the touch controls shown
-  g.state.player.hurt = 9999;
-  step(7.2);
-  g.state.player.x = 700; g.state.player.y = 700; g.press(); g.update(1 / 60);
+  g.showTouch();
+  g.state.enemies.forEach((o) => { o.dead = true; o.y = -9999; });
+  step(0.9);
   g.draw();
+  // (open the page with #reward to keep that frame; otherwise a boss level in play)
+  if (location.hash.startsWith("#reward")) {
+    const extra = Number(location.hash.split("=")[1] || 0);
+    if (extra) { step(extra); g.draw(); }
+  } else {
+    // leave a boss-level frame on screen for a visual check
+    g.startLevel(8);
+    g.state.player.hurt = 9999;
+    step(7.2);
+    g.state.player.x = 700; g.state.player.y = 700; g.press(); g.update(1 / 60);
+    g.draw();
+  }
   document.getElementById("out").textContent = out.join("\n");
   document.title = out.some((l) => l.startsWith("FAIL")) ? "FAILED" : "PASSED";
 }

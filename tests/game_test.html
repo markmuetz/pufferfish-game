@@ -304,7 +304,7 @@ function run() {
   ps3.x = 200; ps3.y = 1000;
   vic3.x = st.x; vic3.y = 650; vic3.vx = vic3.vy = 0; vic3.phaseT = 999;
   const hv = vic3.health; st.mode = "shake"; st.t = 0;
-  step(1.6);
+  for (let k = 0; k < 96; k++) { vic3.x = st.x; vic3.y = 650; g.update(1 / 60); } // keep it under the stalactite
   ok(vic3.health === hv - 1, `it hurts enemies too (health ${hv} -> ${vic3.health})`);
   g.state.stalIn = 0.01;
   step(0.1);

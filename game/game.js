@@ -36,7 +36,7 @@ const STALACTITE = { xs: [230, 440, 660, 880, 1100, 1320, 1490], top: 52, len: [
 const DARTER = { swim: 2.0, aim: 0.3, dart: 0.4, dartSpeed: 700, speed: 140 };
 // World 3 boss: fires a spike at where you'll be (from the way you're swimming), then 1 s later 8 spikes, one
 // after another, starting at the top and going clockwise. Then a rest, and again.
-const SEER = { size: 400, radius: 130, health: 13, speed: 75, ringAfter: 1.0, ringGap: 0.09, rest: 1.6 };
+const SEER = { size: 400, radius: 130, health: 13, speed: 75, ringAfter: 1.0, ringGap: 0.2, rest: 1.6 };
 // Beating a boss gives you an extra heart for the rest of the game: a big heart appears with lines round it,
 // then flies up to the hearts in the top bar. Times in seconds.
 const REWARD = { pop: 0.45, shine: 1.3, fly: 0.7, size: 3.2 };
@@ -444,18 +444,23 @@ function puffScale(e, grow, hold, shrink) {
 
 // The angle to fire a spike from fish e so that it meets the player, if the player keeps swimming the same way.
 function leadAngle(e, p) {
-  const a0 = Math.atan2(p.y - e.y, p.x - e.x);
-  const ox = e.x + Math.cos(a0) * (e.radius + 20), oy = e.y + Math.sin(a0) * (e.radius + 20); // where it starts
   const [vx, vy] = p.move || [0, 0];
-  const rx = p.x - ox, ry = p.y - oy;
-  // |r + v t| = speed * t  ->  (v.v - s^2) t^2 + 2 (r.v) t + r.r = 0
-  const A = vx * vx + vy * vy - SPIKE.speed * SPIKE.speed, B = 2 * (rx * vx + ry * vy), C = rx * rx + ry * ry;
-  const disc = B * B - 4 * A * C;
-  if (disc < 0 || A === 0) return a0;
-  const ts = [(-B - Math.sqrt(disc)) / (2 * A), (-B + Math.sqrt(disc)) / (2 * A)].filter((t) => t > 0);
-  if (!ts.length) return a0;
-  const t = Math.min(...ts);
-  return Math.atan2(ry + vy * t, rx + vx * t);
+  let a = Math.atan2(p.y - e.y, p.x - e.x);
+  // The spike starts at the edge of the fish, in the direction it's fired, so the start point depends on the
+  // answer: repeat until they agree.
+  for (let k = 0; k < 6; k++) {
+    const ox = e.x + Math.cos(a) * (e.radius + 20), oy = e.y + Math.sin(a) * (e.radius + 20);
+    const rx = p.x - ox, ry = p.y - oy;
+    // |r + v t| = speed * t  ->  (v.v - s^2) t^2 + 2 (r.v) t + r.r = 0
+    const A = vx * vx + vy * vy - SPIKE.speed * SPIKE.speed, B = 2 * (rx * vx + ry * vy), C = rx * rx + ry * ry;
+    const disc = B * B - 4 * A * C;
+    if (disc < 0 || A === 0) return a;
+    const ts = [(-B - Math.sqrt(disc)) / (2 * A), (-B + Math.sqrt(disc)) / (2 * A)].filter((t) => t > 0);
+    if (!ts.length) return a;
+    const t = Math.min(...ts);
+    a = Math.atan2(ry + vy * t, rx + vx * t);
+  }
+  return a;
 }
 
 function fireSpike(e, angle) {
@@ -685,7 +690,11 @@ function update(dt) {
     if (p.dead) { state.over = "lose"; state.overTime = 0; }
     else if (state.enemies.every((e) => e.dead)) {
       state.over = "win"; state.overTime = 0;
-      if (isBossLevel(state.level)) { state.reward = { t: 0, given: false }; state.msgDelay = REWARD_DONE; }
+      if (isBossLevel(state.level)) {
+        // the last boss gives a crown instead of a heart
+        state.reward = { t: 0, given: false, crown: state.level >= LEVELS.length };
+        state.msgDelay = REWARD_DONE;
+      }
     }
   } else {
     state.overTime += dt;
@@ -694,8 +703,8 @@ function update(dt) {
       rw.t += dt;
       if (!rw.given && rw.t >= REWARD.shine + REWARD.fly) { // arrives in the heart bar
         rw.given = true;
-        state.maxHealth += 1;
-        p.health = state.maxHealth;
+        if (rw.crown) p.crown = true; // stays on your head
+        else { state.maxHealth += 1; p.health = state.maxHealth; }
       }
     }
   }
@@ -919,7 +928,8 @@ function drawHud() {
   ctx.translate(40, 40);
   ctx.globalAlpha = 0.45; ctx.fillStyle = "#10262d";
   const n = state.maxHealth;
-  const bombX = 276 + (n + (state.reward && !state.reward.given ? 1 : 0)) * 70 + 8; // room for a heart on its way
+  const coming = state.reward && !state.reward.given && !state.reward.crown;
+  const bombX = 276 + (n + (coming ? 1 : 0)) * 70 + 8; // room for a heart on its way
   roundRect(0, 0, (isBossLevel(state.level) ? bombX + 3 * 58 - 10 : bombX - 34) + 10, 86, 24); ctx.fill();
   ctx.globalAlpha = 1;
   ctx.fillStyle = "white";
@@ -929,7 +939,7 @@ function drawHud() {
     ctx.save();
     ctx.translate(276 + i * 70, 47);
     // the new heart bounces as it lands
-    const rw = state.reward, land = rw && rw.given && i === n - 1 ? rw.t - REWARD.shine - REWARD.fly : 9;
+    const rw = state.reward, land = rw && rw.given && !rw.crown && i === n - 1 ? rw.t - REWARD.shine - REWARD.fly : 9;
     const bounce = land < 0.35 ? 1 + 0.45 * Math.sin(land / 0.35 * Math.PI) : 1;
     ctx.scale(0.85 * bounce, 0.85 * bounce);
     if (i >= p.health) ctx.globalAlpha = 0.3;
@@ -1125,7 +1135,8 @@ function drawReward() {
   const rw = state.reward;
   if (!rw) return;
   const t = rw.t;
-  const slotX = 40 + 276 + state.maxHealth * 70 - (rw.given ? 70 : 0), slotY = 40 + 47;
+  let slotX = 40 + 276 + state.maxHealth * 70 - (rw.given ? 70 : 0), slotY = 40 + 47;
+  if (rw.crown) [slotX, slotY] = crownSpot(state.player);
   if (rw.given) { // a little burst where it landed
     const f = (t - REWARD.shine - REWARD.fly) / 0.4;
     if (f < 1) { ctx.save(); ctx.translate(slotX, slotY); drawRays(34, 22, f, 10, 1 - f); ctx.restore(); }
@@ -1141,7 +1152,7 @@ function drawReward() {
     const f = Math.min(1, (t - REWARD.shine) / REWARD.fly), e = f * f * (3 - 2 * f);
     x = cx + (slotX - cx) * e;
     y = cy + (slotY - cy) * e - Math.sin(f * Math.PI) * 120;
-    sc = REWARD.size + (0.85 - REWARD.size) * e;
+    sc = REWARD.size + ((rw.crown ? 1 : 0.85) - REWARD.size) * e;
   }
   ctx.save();
   ctx.translate(x, y);
@@ -1152,15 +1163,51 @@ function drawReward() {
     drawRays(150 * g, 70, (t * 1.6) % 1, 14, 0.9 * g);
   }
   ctx.scale(Math.max(0.01, sc), Math.max(0.01, sc));
-  drawHeartShape();
+  if (rw.crown) drawCrownShape(); else drawHeartShape();
   ctx.restore();
 }
 
-function drawMessage(title, sub) {
+// Where the crown sits: on top of the fish's head (the head is towards the way it faces).
+function crownSpot(f) {
+  return [f.x + (f.flip ? 18 : -18), f.y - f.size * 0.36];
+}
+
+function drawCrown(f) {
+  const [x, y] = crownSpot(f);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(f.flip ? 0.12 : -0.12); // a little jaunty
+  drawCrownShape();
+  ctx.restore();
+}
+
+// A gold crown centred on (0,0), about 110 wide: three points with jewels, and a band.
+function drawCrownShape() {
+  ctx.save();
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(-50, 28); ctx.lineTo(-56, -26); ctx.lineTo(-27, 2); ctx.lineTo(0, -40);
+  ctx.lineTo(27, 2); ctx.lineTo(56, -26); ctx.lineTo(50, 28); ctx.closePath();
+  ctx.fillStyle = "#f5c84c"; ctx.fill();
+  ctx.strokeStyle = INK; ctx.lineWidth = 6; ctx.stroke();
+  roundRect(-54, 14, 108, 22, 8);
+  ctx.fillStyle = "#e9a93a"; ctx.fill(); ctx.stroke();
+  for (const [jx, jy, r, c] of [[-56, -26, 8, "#ff5d73"], [0, -40, 9, "#4fb3ff"], [56, -26, 8, "#ff5d73"], [0, 25, 7, "#4fb3ff"]]) {
+    ctx.beginPath(); ctx.arc(jx, jy, r, 0, Math.PI * 2);
+    ctx.fillStyle = c; ctx.fill(); ctx.lineWidth = 4; ctx.stroke();
+  }
+  // shine
+  ctx.beginPath(); ctx.moveTo(-34, 6); ctx.lineTo(-38, -10);
+  ctx.strokeStyle = "rgba(255,255,255,0.7)"; ctx.lineWidth = 5; ctx.lineCap = "round"; ctx.stroke();
+  ctx.restore();
+}
+
+function drawMessage(title, sub, dy = 0) {
   const alpha = Math.min(1, (state.overTime - state.msgDelay) * 2);
   if (alpha <= 0) return; // (a negative globalAlpha would be ignored, not hide it)
   ctx.save();
   ctx.globalAlpha = alpha;
+  ctx.translate(0, dy);
   ctx.fillStyle = "rgba(16,38,45,0.55)";
   roundRect(W / 2 - 420, H / 2 - 130, 840, 240, 40); ctx.fill();
   ctx.fillStyle = "white"; ctx.textAlign = "center";
@@ -1189,6 +1236,7 @@ function draw() {
   for (const e of state.enemies) if (!e.dead) drawFish(e, ...sprites(e));
   if (!p.dead) drawSword(p); // behind the player
   drawFish(p, art.fish);
+  if (p.crown) drawCrown(p);
   for (const b of state.flying) {
     ctx.save(); ctx.translate(b.x, b.y); ctx.scale(0.8, 0.8); drawBombShape(); ctx.restore();
   }
@@ -1204,7 +1252,7 @@ function draw() {
   const go = touchUI ? "Tap" : "Press Enter";
   if (state.over === "win") {
     const next = state.level + 1;
-    if (state.level >= LEVELS.length) drawMessage("You won!", `${go} to play again`);
+    if (state.level >= LEVELS.length) drawMessage("You won!", `You're the pufferfish champion! ${go} to play again`, -330); // above, to show the crown
     else if (worldOf(next) !== worldOf(state.level)) drawMessage(`World ${worldOf(state.level)} complete!`, `+1 heart! ${go} for world ${worldOf(next)}`);
     else drawMessage("Level complete!", isBossLevel(next) ? `${go} to fight the boss!` : `${go} for level ${levelName(next)}`);
   }

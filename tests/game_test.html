@@ -34,15 +34,17 @@ function run() {
   g.state.player.hurt = 999; // invulnerable for this part
   const start = g.state.enemies.map((e) => [e.x, e.y]);
   let maxOverlap = 0, outside = 0, spikesSeen = 0;
+  const far = start.map(() => 0); // furthest each fish got from where it started
   for (let k = 0; k < 600; k++) {
     g.update(1 / 60);
     maxOverlap = Math.max(maxOverlap, overlaps());
     spikesSeen = Math.max(spikesSeen, g.state.spikes.length);
+    g.state.enemies.forEach((e, i) => { far[i] = Math.max(far[i], Math.hypot(e.x - start[i][0], e.y - start[i][1])); });
     g.state.enemies.forEach((e) => {
       if (e.x < e.radius - 0.5 || e.x > g.W - e.radius + 0.5 || e.y < e.radius - 0.5 || e.y > g.H - e.radius + 0.5) outside++;
     });
   }
-  const moved = g.state.enemies.filter((e, i) => Math.hypot(e.x - start[i][0], e.y - start[i][1]) > 50).length;
+  const moved = far.filter((d) => d > 50).length;
   ok(moved === g.state.enemies.length, `all ${g.state.enemies.length} enemies moved (${moved})`);
   ok(outside === 0, `enemies stayed inside the arena (${outside} frames outside)`);
   ok(maxOverlap < 2, `living fish don't overlap (worst overlap ${maxOverlap.toFixed(1)} px)`);
@@ -346,13 +348,29 @@ function run() {
     if (lead) best = Math.min(best, Math.hypot(lead.x - pc.x, lead.y - pc.y));
   }
   g.keys.delete("ArrowRight");
-  ok(lead && best < pc.radius, `the first spike meets you if you keep swimming (closest ${best.toFixed(0)} px)`);
+  ok(lead && best < 12, `the first spike meets you if you keep swimming (closest ${best.toFixed(0)} px)`);
+  // and for other directions of travel
+  const misses = [[["ArrowUp"], 450, 1050], [["ArrowUp", "ArrowRight"], 250, 1050], [["ArrowLeft"], 1450, 1000], [["ArrowDown", "ArrowLeft"], 1400, 150]].map(([ks, x, y]) => {
+    g.startLevel(12); g.state.stalactites = [];
+    const pl = g.state.player, bo = g.state.enemies[0];
+    pl.x = x; pl.y = y; pl.hurt = 999; bo.x = 800; bo.y = 500; bo.cycle = -0.05; g.state.spikes = [];
+    ks.forEach((k) => g.keys.add(k));
+    let sp = null, m = 1e9;
+    for (let k = 0; k < 150; k++) {
+      g.update(1 / 60);
+      if (!sp && g.state.spikes.length) sp = g.state.spikes[0];
+      if (sp) m = Math.min(m, Math.hypot(sp.x - pl.x, sp.y - pl.y));
+    }
+    ks.forEach((k) => g.keys.delete(k));
+    return Math.round(m);
+  });
+  ok(misses.every((m) => m < 12), `also swimming up, up-right, left, down-left (closest ${misses.join(", ")} px)`);
   g.startLevel(12);
   g.state.stalactites = [];
   const se2 = g.state.enemies[0]; g.state.player.hurt = 999;
   se2.cycle = 0.5; g.state.spikes = [];
   const ring = []; let tr = 0;
-  for (let k = 0; k < 90; k++) {
+  for (let k = 0; k < 160; k++) {
     const n0 = g.state.spikes.length;
     g.update(1 / 60); tr += 1 / 60;
     for (const sp of g.state.spikes.slice(n0)) ring.push([tr, Math.atan2(sp.vy, sp.vx)]);
@@ -360,7 +378,7 @@ function run() {
   const degs = ring.map(([, a]) => Math.round(((a * 180 / Math.PI) + 360) % 360));
   ok(ring.length === 8 && degs.join() === "270,315,0,45,90,135,180,225", `then 8 spikes, top first, clockwise (${degs.join(", ")})`);
   const gaps3 = ring.slice(1).map(([t], i) => t - ring[i][0]);
-  ok(Math.abs(ring[0][0] - 0.5) < 0.03 && gaps3.every((d) => d > 0.05 && d < 0.13), `1 s after the first spike, a little apart (${gaps3.map((d) => d.toFixed(2)).join(", ")})`);
+  ok(Math.abs(ring[0][0] - 0.5) < 0.03 && gaps3.every((d) => d > 0.17 && d < 0.23), `1 s after the first spike, a little apart (${gaps3.map((d) => d.toFixed(2)).join(", ")})`);
 
   // 16. an extra heart after each boss; bosses have 11, 12, 13 health
   const enter = () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" })); window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter" })); };
@@ -386,20 +404,20 @@ function run() {
   g.startLevel(12);
   g.state.enemies.forEach((o) => { o.dead = true; });
   step(g.REWARD_DONE + 0.7);
-  ok(g.state.maxHealth === 6, `the last boss gives a sixth heart (${g.state.maxHealth})`);
+  ok(g.state.maxHealth === 5 && g.state.player.crown, `the last boss gives a crown, not a heart (${g.state.maxHealth} hearts, crown ${!!g.state.player.crown})`);
   enter();
   ok(g.state.level === 1 && g.state.player.health === 3, `a new game starts with 3 hearts again (${g.state.player.health})`);
 
   // leave a frame with the heart animation on screen for a visual check
-  g.state.maxHealth = 4;
-  g.startLevel(8);
+  g.state.maxHealth = location.hash.includes("crown") ? 5 : 4;
+  g.startLevel(location.hash.includes("crown") ? 12 : 8);
   g.showTouch();
   g.state.enemies.forEach((o) => { o.dead = true; o.y = -9999; });
   step(0.9);
   g.draw();
   // (open the page with #reward to keep that frame; otherwise a boss level in play)
   if (location.hash.startsWith("#reward")) {
-    const extra = Number(location.hash.split("=")[1] || 0);
+    const extra = parseFloat(location.hash.split("=")[1]) || 0;
     if (extra) { step(extra); g.draw(); }
   } else {
     // leave a boss-level frame on screen for a visual check

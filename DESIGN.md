@@ -104,7 +104,10 @@ movement, or should there be up/down poses?
   on touching an enemy, at a wall or after 750 px: 3 damage to everything within the blast.
 - Hearts: a killed fish (not a boss) drops a heart 1 time in 4. It bobs in place for 8 s (blinking for the last 2)
   and gives a heart back if you swim over it while missing one.
-- Touch (iPad): press and hold to swim towards your finger (8 directions); a quick tap jabs the sword towards the tapped spot (any angle, not just the 8 directions; the fish turns to face it); tap to
+- Touch (iPad), decided 2026-12-12: a joypad bottom left (8 directions; the knob follows your thumb), a sword button
+  bottom right (jabs the way the fish faces), and a bomb button to its left on boss levels. Several fingers at once,
+  so you can swim and jab together. The controls appear once the screen has been touched.
+- The old touch scheme is kept behind a flag (`?controls=tap` or `#controls=tap` in the address): press and hold to swim towards your finger (8 directions); a quick tap jabs the sword towards the tapped spot (any angle, not just the 8 directions; the fish turns to face it); tap to
   continue after a win or loss. Can be added to the Home Screen (manifest + icons in `game/`) to run full screen. Enemy contact does no damage (only spikes hurt). Spikes pass through other
   enemies. Tuning values are at the top of `game.js`.
 - `tests/game_test.html` drives the game with scripted input and checks the rules (open it through the server).

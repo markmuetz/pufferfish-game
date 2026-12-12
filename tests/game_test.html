@@ -119,9 +119,13 @@ function run() {
   ok(g.state.spikes.length === 3, `boss fires 3 spikes at once (${g.state.spikes.length})`);
   ok(g.LEVELS.slice(0, 3).every((l, i) => { g.startLevel(i + 1); return g.state.bombs === 0; }), `no bombs on levels 1-3`);
 
-  // 6. touch: hold to swim towards the finger; a quick tap jabs; the bomb button fires a bomb
+  // 6. touch, old "tap" scheme (behind a flag): hold to swim towards the finger; a quick tap jabs; bomb button
+  g.setControls("tap");
   const cv = document.getElementById("game"), r = cv.getBoundingClientRect(), sc = r.width / g.W;
-  const at = (x, y) => ({ clientX: r.left + x * sc, clientY: r.top + y * sc, pointerId: 7, pointerType: "touch", bubbles: true });
+  const at = (x, y, id = 7) => ({ clientX: r.left + x * sc, clientY: r.top + y * sc, pointerId: id, pointerType: "touch", bubbles: true });
+  const down = (x, y, id) => cv.dispatchEvent(new PointerEvent("pointerdown", at(x, y, id)));
+  const move = (x, y, id) => cv.dispatchEvent(new PointerEvent("pointermove", at(x, y, id)));
+  const up = (x, y, id) => cv.dispatchEvent(new PointerEvent("pointerup", at(x, y, id)));
   g.startLevel(1);
   g.state.enemies.forEach((o) => { o.shootIn = 999; o.x = 1500; o.y = 100; });
   const pt = g.state.player; pt.x = 800; pt.y = 700;
@@ -156,6 +160,36 @@ function run() {
   cv.dispatchEvent(new PointerEvent("pointerup", at(1480, 1080)));
   g.update(1 / 60);
   ok(g.state.bombs === 2 && g.state.flying.length === 1, `the bomb button fires a bomb (${g.state.bombs} left)`);
+
+  // 6b. touch, "joypad" scheme (the default): joypad bottom left, sword button bottom right, bomb button left of it
+  g.setControls("joypad");
+  g.startLevel(1);
+  g.state.enemies.forEach((o) => { o.shootIn = 999; o.x = 1500; o.y = 100; o.turnIn = 999; });
+  const pj = g.state.player; pj.x = 800; pj.y = 600; pj.hurt = 999;
+  down(210, 990, 11); move(300, 990, 11);
+  step(0.5);
+  ok(pj.x > 900 && Math.abs(pj.y - 600) < 5, `joypad pushed right swims right (x ${pj.x.toFixed(0)}, y ${pj.y.toFixed(0)})`);
+  move(150, 930, 11); // up and left
+  const [x1, y1] = [pj.x, pj.y]; step(0.3);
+  ok(pj.x < x1 - 50 && pj.y < y1 - 50, `pushed up-left swims up-left`);
+  move(300, 990, 11);
+  down(1465, 1065, 12); up(1465, 1065, 12); // second finger on the sword button while swimming
+  g.update(1 / 60);
+  ok(pj.sword.t >= 0, `the sword button jabs, while the other finger keeps swimming`);
+  const x2 = pj.x; step(0.2);
+  ok(pj.x > x2 + 40, `still swimming right after the jab`);
+  ok(pj.dir[0] > 0.99, `and the jab goes the way the fish faces`);
+  up(300, 990, 11);
+  const x3 = pj.x; step(0.3);
+  ok(Math.abs(pj.x - x3) < 1, `letting go of the joypad stops`);
+  down(800, 300, 13); up(800, 300, 13); g.update(1 / 60); step(0.3);
+  ok(pj.sword.t < 0 && Math.abs(pj.x - x3) < 1, `tapping elsewhere does nothing`);
+  ok(g.state.bombs === 0, `no bombs outside boss levels`);
+  down(1275, 1095, 14); up(1275, 1095, 14); g.update(1 / 60);
+  ok(g.state.flying.length === 0, `and the bomb button does nothing there`);
+  g.startLevel(4);
+  down(1275, 1095, 15); up(1275, 1095, 15); g.update(1 / 60);
+  ok(g.state.bombs === 2 && g.state.flying.length === 1, `on a boss level the bomb button fires a bomb (${g.state.bombs} left)`);
 
   // 7. a hit follower is turned around, then turns back one 45-degree step every 0.1 s until it points at you
   g.startLevel(5);
@@ -249,6 +283,7 @@ function run() {
 
   // leave a boss-level frame on screen for a visual check
   g.startLevel(8);
+  g.showTouch(); // with the touch controls shown
   g.state.player.hurt = 9999;
   step(7.2);
   g.state.player.x = 700; g.state.player.y = 700; g.press(); g.update(1 / 60);

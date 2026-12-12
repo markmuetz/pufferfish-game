@@ -209,10 +209,20 @@ function advance() {
   else startLevel(state.level);
 }
 
-// Touch (and mouse): press and hold to swim towards the finger; a quick tap jabs the sword.
-const BOMB_BUTTON = { x: 1480, y: 1080, r: 80 };
+// Touch controls, two schemes (the old one kept behind a flag: add ?controls=tap or #controls=tap to the address):
+//   "joypad" (default): a joypad bottom left to swim, a sword button bottom right, and the bomb button to its left
+//            on boss levels. Several fingers at once.
+//   "tap":   press and hold to swim towards the finger; a quick tap jabs the sword towards the tapped spot.
+let controls = /controls=tap/.test(location.search + location.hash) ? "tap" : "joypad";
+const BOMB_BUTTON = { x: 1480, y: 1080, r: 80 };  // "tap" scheme
+const JOYPAD = { x: 210, y: 990, r: 130, knob: 62, grab: 250, dead: 28 };
+const SWORD_BUTTON = { x: 1465, y: 1065, r: 100 };
+const PAD_BOMB_BUTTON = { x: 1275, y: 1095, r: 72 };
 const touch = { id: null, t0: 0, x0: 0, y0: 0, x: 0, y: 0, steering: false };
+const pad = { id: null, dx: 0, dy: 0 };   // the finger on the joypad, as an offset from its centre
+const pressed = { sword: 0, bomb: 0 };     // button flash after a press (s)
 let touchUI = false; // show touch-only controls once the screen has been touched
+const inside = (x, y, b, r = b.r) => Math.hypot(x - b.x, y - b.y) < r;
 
 function toArena(e) {
   const r = canvas.getBoundingClientRect();
@@ -224,6 +234,15 @@ canvas.addEventListener("pointerdown", (e) => {
   if (e.pointerType === "touch") touchUI = true;
   if (state.over) { if (state.overTime > 0.6) advance(); return; }
   const [x, y] = toArena(e);
+  if (controls === "joypad") {
+    if (inside(x, y, SWORD_BUTTON, SWORD_BUTTON.r * 1.25)) { jabPressed = true; pressed.sword = 0.15; return; }
+    if (state.bombs > 0 && inside(x, y, PAD_BOMB_BUTTON, PAD_BOMB_BUTTON.r * 1.2)) { bombPressed = true; pressed.bomb = 0.15; return; }
+    if (pad.id === null && inside(x, y, JOYPAD, JOYPAD.grab)) {
+      Object.assign(pad, { id: e.pointerId, dx: x - JOYPAD.x, dy: y - JOYPAD.y });
+      canvas.setPointerCapture?.(e.pointerId);
+    }
+    return;
+  }
   if (state.bombs > 0 && Math.hypot(x - BOMB_BUTTON.x, y - BOMB_BUTTON.y) < BOMB_BUTTON.r) {
     bombPressed = true;
     return;
@@ -233,11 +252,17 @@ canvas.addEventListener("pointerdown", (e) => {
   canvas.setPointerCapture?.(e.pointerId);
 });
 canvas.addEventListener("pointermove", (e) => {
+  if (e.pointerId === pad.id) {
+    const [x, y] = toArena(e);
+    pad.dx = x - JOYPAD.x; pad.dy = y - JOYPAD.y;
+    return;
+  }
   if (e.pointerId !== touch.id) return;
   [touch.x, touch.y] = toArena(e);
   if (Math.hypot(touch.x - touch.x0, touch.y - touch.y0) > TOUCH.tapMove) touch.steering = true;
 });
 function endTouch(e) {
+  if (e.pointerId === pad.id) { pad.id = null; pad.dx = pad.dy = 0; return; }
   if (e.pointerId !== touch.id) return;
   const held = performance.now() / 1000 - touch.t0;
   if (!touch.steering && held < TOUCH.tapTime) { jabPressed = true; jabAt = [touch.x0, touch.y0]; }
@@ -247,7 +272,14 @@ function endTouch(e) {
 canvas.addEventListener("pointerup", endTouch);
 canvas.addEventListener("pointercancel", endTouch);
 
-// Where the touch is steering the player, if anywhere.
+// Which way the joypad is pushed, as one of the 8 directions ([dx, dy] with each -1, 0 or 1), or null.
+function joypadDir() {
+  if (pad.id === null || Math.hypot(pad.dx, pad.dy) < JOYPAD.dead) return null;
+  const d = DIRS[((Math.round(Math.atan2(pad.dy, pad.dx) / (Math.PI / 4)) % 8) + 8) % 8];
+  return [Math.round(d[0]), Math.round(d[1])];
+}
+
+// Where the touch is steering the player, if anywhere ("tap" scheme).
 function touchTarget() {
   if (touch.id === null) return null;
   if (!touch.steering && performance.now() / 1000 - touch.t0 < TOUCH.holdTime) return null;
@@ -366,6 +398,8 @@ function update(dt) {
     if (keys.has("ArrowRight")) dx += 1;
     if (keys.has("ArrowUp")) dy -= 1;
     if (keys.has("ArrowDown")) dy += 1;
+    const jd = joypadDir();
+    if (jd && !dx && !dy) [dx, dy] = jd;
     const target = touchTarget();
     if (target && !dx && !dy && Math.hypot(target[0] - p.x, target[1] - p.y) > 30) {
       const d = DIRS[((Math.round(Math.atan2(target[1] - p.y, target[0] - p.x) / (Math.PI / 4)) % 8) + 8) % 8];
@@ -408,6 +442,8 @@ function update(dt) {
   }
   jabPressed = false;
   jabAt = null;
+  pressed.sword = Math.max(0, pressed.sword - dt);
+  pressed.bomb = Math.max(0, pressed.bomb - dt);
   bombPressed = false;
 
   // enemies
@@ -793,15 +829,58 @@ function drawBossBar() {
   ctx.restore();
 }
 
-function drawBombButton() {
+function drawBombButton(b = BOMB_BUTTON, flash = 0) {
   ctx.save();
-  ctx.translate(BOMB_BUTTON.x, BOMB_BUTTON.y);
+  ctx.translate(b.x, b.y);
   ctx.globalAlpha = state.bombs > 0 ? 1 : 0.35;
-  ctx.beginPath(); ctx.arc(0, 0, BOMB_BUTTON.r, 0, Math.PI * 2);
-  ctx.fillStyle = "rgba(255,255,255,0.25)"; ctx.fill();
+  ctx.beginPath(); ctx.arc(0, 0, b.r, 0, Math.PI * 2);
+  ctx.fillStyle = flash > 0 ? "rgba(255,255,255,0.55)" : "rgba(255,255,255,0.25)"; ctx.fill();
   ctx.strokeStyle = "white"; ctx.lineWidth = 5; ctx.stroke();
   ctx.translate(-4, 10);
+  ctx.scale(b.r / 80, b.r / 80);
   drawBombShape();
+  ctx.restore();
+}
+
+// Joypad (bottom left) and sword button (bottom right), "joypad" scheme.
+function drawJoypad() {
+  ctx.save();
+  ctx.translate(JOYPAD.x, JOYPAD.y);
+  ctx.beginPath(); ctx.arc(0, 0, JOYPAD.r, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(255,255,255,0.18)"; ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,0.8)"; ctx.lineWidth = 5; ctx.stroke();
+  // small arrows for the 4 main directions
+  ctx.fillStyle = "rgba(255,255,255,0.7)";
+  for (let k = 0; k < 4; k++) {
+    ctx.save(); ctx.rotate(k * Math.PI / 2);
+    ctx.beginPath(); ctx.moveTo(JOYPAD.r - 14, 0); ctx.lineTo(JOYPAD.r - 36, -14); ctx.lineTo(JOYPAD.r - 36, 14); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  // the knob follows the finger, up to the edge
+  let kx = pad.dx, ky = pad.dy;
+  const l = Math.hypot(kx, ky), max = JOYPAD.r - JOYPAD.knob * 0.6;
+  if (l > max) { kx *= max / l; ky *= max / l; }
+  ctx.beginPath(); ctx.arc(kx, ky, JOYPAD.knob, 0, Math.PI * 2);
+  ctx.fillStyle = pad.id !== null ? "rgba(255,255,255,0.75)" : "rgba(255,255,255,0.5)"; ctx.fill();
+  ctx.strokeStyle = INK; ctx.lineWidth = 5; ctx.stroke();
+  ctx.restore();
+}
+
+function drawSwordButton() {
+  ctx.save();
+  ctx.translate(SWORD_BUTTON.x, SWORD_BUTTON.y);
+  ctx.beginPath(); ctx.arc(0, 0, SWORD_BUTTON.r, 0, Math.PI * 2);
+  ctx.fillStyle = pressed.sword > 0 ? "rgba(255,255,255,0.55)" : "rgba(255,255,255,0.25)"; ctx.fill();
+  ctx.strokeStyle = "white"; ctx.lineWidth = 5; ctx.stroke();
+  // a sword, pointing up and to the right
+  ctx.rotate(-Math.PI / 4);
+  ctx.lineJoin = "round"; ctx.lineWidth = 6; ctx.strokeStyle = INK;
+  ctx.beginPath(); ctx.moveTo(-20, -9); ctx.lineTo(48, -9); ctx.lineTo(66, 0); ctx.lineTo(48, 9); ctx.lineTo(-20, 9); ctx.closePath();
+  ctx.fillStyle = "#e9eef2"; ctx.fill(); ctx.stroke();
+  roundRect(-30, -28, 12, 56, 5);
+  ctx.fillStyle = "#f2b33d"; ctx.fill(); ctx.stroke();
+  roundRect(-62, -8, 34, 16, 6);
+  ctx.fillStyle = "#8a5a3b"; ctx.fill(); ctx.stroke();
   ctx.restore();
 }
 
@@ -861,10 +940,12 @@ function draw() {
   }
   for (const bm of state.booms) drawBoom(bm);
   drawHud();
-  if (isBossLevel(state.level)) {
-    drawBossBar();
-    if (touchUI) drawBombButton();
-  }
+  if (isBossLevel(state.level)) drawBossBar();
+  if (touchUI && controls === "joypad") {
+    drawJoypad();
+    drawSwordButton();
+    if (isBossLevel(state.level)) drawBombButton(PAD_BOMB_BUTTON, pressed.bomb);
+  } else if (touchUI && isBossLevel(state.level)) drawBombButton();
 
   const go = touchUI ? "Tap" : "Press Enter";
   if (state.over === "win") {
@@ -899,4 +980,4 @@ loadArt().catch((err) => {
 requestAnimationFrame(frame);
 
 // Hook for automated tests (tests/game_test.html drives the game step by step).
-window.pufferfish = { COLOURS, state, update, draw, keys, art, startLevel, LEVELS, HEARTS, FOLLOW_TURN, PUFF, MOTHER, DIRS, press: () => { jabPressed = true; }, W, H };
+window.pufferfish = { setControls: (m) => { controls = m; }, showTouch: () => { touchUI = true; }, COLOURS, state, update, draw, keys, art, startLevel, LEVELS, HEARTS, FOLLOW_TURN, PUFF, MOTHER, DIRS, press: () => { jabPressed = true; }, W, H };

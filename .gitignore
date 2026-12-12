@@ -1,0 +1,6 @@
+# Local only: the reference photo and the comparisons that show it, and an unused asset pack.
+art/reference/
+art/attempts/
+art/background/kenney_fish_pack/
+__pycache__/
+.DS_Store

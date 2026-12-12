@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pufferfish game: mock-up</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #10262d; overflow: hidden; }
+  /* The game is drawn at a fixed 1600x1200 (4:3) and scaled to fit, letterboxed. */
+  svg { display: block; width: 100vw; height: 100vh; }
+  text { font-family: "Arial Rounded MT Bold", "Nunito", "Helvetica Neue", sans-serif; font-weight: bold; }
+  #touch { display: none; }
+  body.touch #touch { display: inline; }
+</style>
+</head>
+<body>
+<svg viewBox="0 0 1600 1200" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <g id="spike">
+      <path d="M-22,-11 L22,0 L-22,11 Z" fill="#2b211e" stroke="#2b211e" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M-8,-4 L10,0 L-8,4 Z" fill="#cdd1db"/>
+      <path d="M-34,-7 h-18 M-36,0 h-26 M-34,7 h-18" stroke="white" stroke-width="4" stroke-linecap="round" opacity="0.7"/>
+    </g>
+    <g id="bomb">
+      <circle r="26" fill="#3a3550" stroke="#2b211e" stroke-width="7"/>
+      <circle cx="-9" cy="-9" r="7" fill="white" opacity="0.45"/>
+      <rect x="-9" y="-36" width="18" height="12" rx="3" fill="#8a8fa0" stroke="#2b211e" stroke-width="5"/>
+      <path d="M0,-36 q8,-14 20,-12" fill="none" stroke="#2b211e" stroke-width="5" stroke-linecap="round"/>
+      <path d="M20,-58 l4,8 9,1 -7,6 2,9 -8,-5 -8,5 2,-9 -7,-6 9,-1 Z" fill="#ffd54a" stroke="#2b211e" stroke-width="3" stroke-linejoin="round"/>
+    </g>
+    <g id="heart">
+      <path d="M0,22 C-10,15 -32,1 -32,-13 C-32,-27 -21,-34 -12,-34 C-6,-34 -2,-30 0,-25 C2,-30 6,-34 12,-34 C21,-34 32,-27 32,-13 C32,1 10,15 0,22 Z" fill="#ff5d73" stroke="#1c1a1f" stroke-width="6" stroke-linejoin="round"/>
+      <path d="M-24,-12 C-24,-20 -18,-26 -11,-26" fill="none" stroke="white" stroke-width="5" stroke-linecap="round" opacity="0.75"/>
+      <path d="M8,14 C14,9 22,2 25,-6" fill="none" stroke="#c93a52" stroke-width="5" stroke-linecap="round" opacity="0.6"/>
+    </g>
+  </defs>
+
+  <image href="../art/background/water.svg" width="1600" height="1200"/>
+
+  <!-- enemy spikes in flight (each fired in its fish's direction of movement) -->
+  <use href="#spike" transform="translate(455,360)"/>
+  <use href="#spike" transform="translate(985,745) rotate(180)"/>
+  <use href="#spike" transform="translate(560,760) rotate(-45)"/>
+
+  <!-- enemies (angry) -->
+  <g transform="translate(320,350) scale(-1,1)"><image href="../art/pufferfish_angry.svg" x="-80" y="-68" width="160" height="137"/></g>
+  <g transform="translate(1120,730)"><image href="../art/pufferfish_angry.svg" x="-80" y="-68" width="160" height="137"/></g>
+  <g transform="translate(470,860) scale(-1,1)"><image href="../art/pufferfish_angry.svg" x="-80" y="-68" width="160" height="137"/></g>
+  <!-- a killed enemy: red crosses for eyes, upside down, floating upwards (motion lines below it) -->
+  <g transform="translate(860,235)">
+    <path d="M-34,78 v40 M0,84 v52 M34,78 v40" stroke="white" stroke-width="6" stroke-linecap="round" opacity="0.6"/>
+    <g transform="scale(1,-1)"><image href="../art/pufferfish_dead.svg" x="-80" y="-68" width="160" height="137"/></g>
+  </g>
+
+  <!-- player, facing right. Sword at rest: behind the fish, about a third sticking out in front.
+       (Pressing the sword button jabs it forward.) -->
+  <g transform="translate(734,598)">
+    <rect x="-40" y="-7" width="26" height="14" rx="5" fill="#8a5a3a" stroke="#2b211e" stroke-width="5"/>
+    <rect x="-16" y="-20" width="12" height="40" rx="5" fill="#f2c53d" stroke="#2b211e" stroke-width="5"/>
+    <path d="M-4,-9 L80,-9 L104,0 L80,9 L-4,9 Z" fill="#e4e8f0" stroke="#2b211e" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M4,0 H84" stroke="#b9c0cf" stroke-width="3"/>
+  </g>
+  <g transform="translate(700,580) scale(-1,1)"><image href="../art/pufferfish.svg" x="-95" y="-81" width="190" height="162"/></g>
+
+  <!-- HUD: level and health (hearts; a faded heart = lost). Bombs are only shown on boss levels. -->
+  <g transform="translate(40,40)">
+    <rect width="426" height="86" rx="24" fill="#10262d" opacity="0.45"/>
+    <text x="26" y="58" font-size="40" fill="white">Level 3</text>
+    <use href="#heart" transform="translate(232,47) scale(0.85)"/>
+    <use href="#heart" transform="translate(302,47) scale(0.85)"/>
+    <use href="#heart" transform="translate(372,47) scale(0.85)" opacity="0.3"/>
+  </g>
+
+  <!-- iPad touch controls (add #touch to the URL to show) -->
+  <g id="touch">
+    <circle cx="190" cy="1000" r="120" fill="white" opacity="0.18" stroke="white" stroke-width="5"/>
+    <circle cx="225" cy="965" r="52" fill="white" opacity="0.45"/>
+    <circle cx="1330" cy="1010" r="78" fill="white" opacity="0.25" stroke="white" stroke-width="5"/>
+    <text x="1330" y="1022" font-size="30" fill="#10262d" text-anchor="middle">SWORD</text>
+    <circle cx="1490" cy="880" r="62" fill="white" opacity="0.25" stroke="white" stroke-width="5"/>
+    <text x="1490" y="891" font-size="28" fill="#10262d" text-anchor="middle">BOMB</text>
+  </g>
+</svg>
+<script>
+  if (location.hash === "#touch") document.body.classList.add("touch");
+</script>
+</body>
+</html>

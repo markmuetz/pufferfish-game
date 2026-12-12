@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>html, body { margin: 0; height: 100%; background: #10262d; overflow: hidden; }
+canvas { position: absolute; inset: 0; margin: auto; display: block; }</style></head>
+<body>
+<canvas id="game"></canvas>
+<script>
+  // Pretend to be an iPad (it reports touch points), to check the touch controls show from the start.
+  Object.defineProperty(navigator, "maxTouchPoints", { get: () => 5 });
+</script>
+<script src="../game/game.js"></script>
+</body></html>

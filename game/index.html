@@ -20,6 +20,13 @@
 </head>
 <body>
 <canvas id="game"></canvas>
-<script src="game.js"></script>
+<script>
+  // Always fetch the newest game.js: browsers otherwise keep the old one for up to 10 minutes after an update.
+  {
+    const el = document.createElement("script");
+    el.src = "game.js?v=" + Date.now();
+    document.body.appendChild(el);
+  }
+</script>
 </body>
 </html>

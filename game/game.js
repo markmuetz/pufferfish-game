@@ -221,7 +221,9 @@ const PAD_BOMB_BUTTON = { x: 1275, y: 1095, r: 72 };
 const touch = { id: null, t0: 0, x0: 0, y0: 0, x: 0, y: 0, steering: false };
 const pad = { id: null, dx: 0, dy: 0 };   // the finger on the joypad, as an offset from its centre
 const pressed = { sword: 0, bomb: 0 };     // button flash after a press (s)
-let touchUI = false; // show touch-only controls once the screen has been touched
+// Show the touch controls from the start on touch screens (an iPad reports touch points; a Mac doesn't), and on
+// any device once its screen has been touched.
+let touchUI = navigator.maxTouchPoints > 0 || matchMedia("(pointer: coarse)").matches;
 const inside = (x, y, b, r = b.r) => Math.hypot(x - b.x, y - b.y) < r;
 
 function toArena(e) {
